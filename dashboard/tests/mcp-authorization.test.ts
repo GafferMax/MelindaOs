@@ -4,7 +4,7 @@ import { POST as login } from "@/app/api/director/session/route";
 import { GET, POST } from "@/app/api/mcp/route";
 import { hashSecret } from "@/lib/director/director-auth";
 import { authenticateMcp } from "@/lib/mcp/auth";
-import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, MCP_TOOL_ALIASES, parseAgentTokenHashes } from "@/lib/mcp/agents";
+import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, MCP_TOOL_ALIASES, MEDIFY_SECTIONS, agentProfile, McpAgentConfigError, parseAgentTokenHashes } from "@/lib/mcp/agents";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
 const TOKENS = { katt: "synthetic-katt-token-1", atlasdot: "synthetic-atlasdot-token-1", "claude-duet": "synthetic-duet-token-1", "grok-ops": "synthetic-grok-token-1" } as const;
@@ -54,6 +54,14 @@ describe("agent permission profiles", () => {
     expect(agentMayUse("atlasdot", "buat_arahan")).toBe(false);
   });
 
+  it("give Alice exactly eight read tools and the sectioned Medify view", () => {
+    const alice = agentProfile("alice");
+    expect(EXTERNAL_AGENT_IDS).toContain("alice");
+    expect([...(alice?.tools ?? [])].sort()).toEqual(["agent_overview", "baca_dokumen", "baca_medify", "baca_morning_brief", "baca_task_vault", "baca_warta", "cari_dokumen", "daftar_dokumen"]);
+    for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen", "baca_jadwal", ...CLINICAL_TOOLS]) expect(agentMayUse("alice", tool), tool).toBe(false);
+    expect(alice?.medifySections).toEqual([...MEDIFY_SECTIONS]);
+  });
+
   it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
     expect(agentMayUse("atlasdot", "schedule_replace")).toBe(true);
     expect(agentMayUse("grok-ops", "schedule_replace")).toBe(false);
@@ -70,6 +78,11 @@ describe("agent permission profiles", () => {
 });
 
 describe("agent token map", () => {
+  it("accept a valid hash for Alice and refuse a malformed one", () => {
+    expect([...parseAgentTokenHashes(JSON.stringify({ alice: "a".repeat(64) }))]).toEqual([["a".repeat(64), "alice"]]);
+    expect(() => parseAgentTokenHashes('{"alice":"bukan-hex"}')).toThrow(McpAgentConfigError);
+  });
+
   it.each([
     ["broken JSON", "{katt:"],
     ["an array", "[]"],

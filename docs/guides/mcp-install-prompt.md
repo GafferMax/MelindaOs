@@ -63,7 +63,7 @@ Context:
     MELINDAOS_MCP_TOKEN_HASH). Without a token only a Director login cookie is accepted.
   * Local file mode (MELINDAOS_DIRECTOR_STORE unset): no token needed.
   * The token decides the agent: an agent token from MELINDAOS_MCP_AGENT_TOKENS (katt, atlasdot,
-    claude-duet, grok-ops, and the ten Ops bots mel-exec-ops … mel-media-ops) or an Ops bot hash in
+    claude-duet, grok-ops, alice, and the ten Ops bots mel-exec-ops … mel-media-ops) or an Ops bot hash in
     its own MELINDAOS_MCP_MEL_*_TOKEN_HASH variable. A legacy per-bot or shared token runs as
     director-legacy. An Ops bot id in MELINDAOS_MCP_TOKEN_HASHES is rejected (503): those ids are not
     director-legacy. Ops bots are read-only; Medify sections and the folder allow-list are in the matrix.

@@ -51,6 +51,7 @@ Other identities, for comparison:
 | `katt` | admin reads, including `baca_jadwal` | none | no | no |
 | `atlasdot` | admin reads, knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal` | no | legacy unsectioned view |
 | `claude-duet` | overview, knowledge, task vault, morning brief, warta, Medify | none | no | legacy unsectioned view |
+| `alice` | `agent_overview`, knowledge (`daftar_dokumen`, `cari_dokumen`, `baca_dokumen`), `baca_task_vault`, `baca_morning_brief`, `baca_warta`, `baca_medify` (aggregate sections) | none | no | section view (all aggregate sections) |
 | `grok-ops` | admin reads, Medify | `ubah_status_tugas`, `sinkronkan_halaman` | no | legacy unsectioned view |
 | `director-legacy` | every non-clinical tool | all of those writes, after approval | no | legacy unsectioned view |
 | `director` | all tools | direct (signed-in session) | yes | legacy unsectioned view |
