@@ -4,7 +4,8 @@ import { POST as login } from "@/app/api/director/session/route";
 import { GET, POST } from "@/app/api/mcp/route";
 import { hashSecret } from "@/lib/director/director-auth";
 import { authenticateMcp } from "@/lib/mcp/auth";
-import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, MCP_TOOL_ALIASES, MEDIFY_SECTIONS, agentProfile, McpAgentConfigError, parseAgentTokenHashes } from "@/lib/mcp/agents";
+import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, MCP_TOOL_ALIASES, MEDIFY_SECTIONS, agentProfile, McpAgentConfigError, parseAgentTokenHashes, type McpToolName } from "@/lib/mcp/agents";
+import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
 const TOKENS = { katt: "synthetic-katt-token-1", atlasdot: "synthetic-atlasdot-token-1", "claude-duet": "synthetic-duet-token-1", "grok-ops": "synthetic-grok-token-1" } as const;
@@ -54,11 +55,15 @@ describe("agent permission profiles", () => {
     expect(agentMayUse("atlasdot", "buat_arahan")).toBe(false);
   });
 
-  it("give Alice exactly eight read tools and the sectioned Medify view", () => {
+  it("give Alice every tool except the clinical ones, with each write behind an approval", () => {
     const alice = agentProfile("alice");
     expect(EXTERNAL_AGENT_IDS).toContain("alice");
-    expect([...(alice?.tools ?? [])].sort()).toEqual(["agent_overview", "baca_dokumen", "baca_medify", "baca_morning_brief", "baca_task_vault", "baca_warta", "cari_dokumen", "daftar_dokumen"]);
-    for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen", "baca_jadwal", ...CLINICAL_TOOLS]) expect(agentMayUse("alice", tool), tool).toBe(false);
+    expect([...(alice?.tools ?? [])].sort()).toEqual(MCP_CANONICAL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)).sort());
+    expect(alice?.tools.size).toBe(18);
+    for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen"] as McpToolName[]) {
+      expect(agentMayUse("alice", tool), tool).toBe(true);
+      expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
+    }
     expect(alice?.medifySections).toEqual([...MEDIFY_SECTIONS]);
   });
 
