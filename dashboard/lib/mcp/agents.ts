@@ -98,7 +98,7 @@ export const OPS_BOT_TOKEN_ENV: Readonly<Record<OpsBotId, string>> = {
 };
 
 /** Agents with their own token. */
-export const EXTERNAL_AGENT_IDS = ["katt", "atlasdot", "claude-duet", "grok-ops", "company-docs", ...OPS_BOT_IDS] as const;
+export const EXTERNAL_AGENT_IDS = ["katt", "atlasdot", "claude-duet", "grok-ops", "company-docs", "alice", ...OPS_BOT_IDS] as const;
 export type ExternalAgentId = (typeof EXTERNAL_AGENT_IDS)[number];
 
 /** director: signed-in Director session; director-legacy: the old shared token; local-file: unprotected local mode. */
@@ -141,6 +141,9 @@ const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
   katt: profile("katt", "Katt (komunikasi dan routing)", ADMIN_READ),
   atlasdot: profile("atlasdot", "AtlasDot (koordinasi eksekutif)", [...ADMIN_READ, ...KNOWLEDGE_READ, "baca_medify", "ubah_status_tugas", "simpan_jadwal"]),
   "claude-duet": profile("claude-duet", "Claude Duet (riset dan assurance)", ["agent_overview", ...KNOWLEDGE_READ, "baca_task_vault", "baca_morning_brief", "baca_warta", "baca_medify"]),
+  // Alice: AI Chief of Staff to the Director. Read-only over knowledge, Task Vault, brief, Warta and aggregate Medify.
+  // No write tools until the approval path has been proven in production; clinical tools stay on the Director session.
+  alice: profile("alice", "Alice (AI Chief of Staff, baca saja)", ["agent_overview", ...KNOWLEDGE_READ, "baca_task_vault", "baca_morning_brief", "baca_warta", "baca_medify"], { medifySections: EXEC_MEDIFY }),
   // Older Grok Fleet (ATLAS, AEGIS, FLOW, …). Not one of the ten Ops bots, and not a least-privilege profile.
   "grok-ops": profile("grok-ops", "Grok Fleet bersama (bukan bot Ops)", [...ADMIN_READ, "baca_medify", "ubah_status_tugas", "sinkronkan_halaman"]),
   // Company Docs bot: searches and reads every document a token may see, and proposes edits. A proposal only queues a
