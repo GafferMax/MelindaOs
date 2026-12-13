@@ -1,5 +1,6 @@
 /* Studio dokumen (redesign 2026-11): one calm workbench. Large type, few accents, sentence case, sources behind an info icon. */
-.studio { display: grid; gap: var(--space-5); width: 100%; }
+.studio { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); width: 100%; }
+.studio .melinda-tool-section-head > div { flex-wrap: wrap; }
 .studio-head h1 { margin: 0; font-size: var(--type-title); font-weight: 500; line-height: 1.25; }
 
 .studio-panel[hidden] { display: none; }
