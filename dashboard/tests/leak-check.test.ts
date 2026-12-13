@@ -38,6 +38,11 @@ describe("leak-check", () => {
     expect(kinds(root)).toEqual([]);
   });
 
+  it("stops the design guide and the internal security folder, but lets the public permission matrix through", () => {
+    const root = tree({ "dashboard/DESIGN.md": "x", "docs/security/SECURITY.md": "x", "docs/security/PERMISSION_MATRIX.md": "x" });
+    expect(kinds(root)).toEqual(["private-path:dashboard/DESIGN.md", "private-path:docs/security/SECURITY.md"]);
+  });
+
   it("flags a picture nobody has looked at, and a reviewed picture that changed", () => {
     const [path, reviewed] = Object.entries(REVIEWED_ASSETS as Record<string, { sha256: string }>)[0];
     const root = tree({ "docs/new-screenshot.png": Buffer.from("not reviewed"), [path]: Buffer.from("changed") });
