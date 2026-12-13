@@ -16,6 +16,7 @@ export const PRIVATE_PATHS = [
   "AGENTS.md", // AI agent instructions stay out of the public tree
   "dashboard/AGENTS.md",
   "dashboard/CLAUDE.md",
+  "dashboard/DESIGN.md", // internal design guide for agents (Gaffer, 2026-12-13)
   "dashboard/docs/", // audits, reviews and acceptance notes
   "dashboard/deploy/", // server layout and access setup
   "docs/architecture/",
@@ -163,6 +164,9 @@ export const PUBLIC_SUBSTITUTES = [
   // The internal SECURITY.md carries an internal classification and open security items; the public tree gets a
   // reporting policy instead.
   { from: "dashboard/data/synthetic/public-tree/SECURITY.md", to: "SECURITY.md" },
+  // docs/security/ is private; the public tree gets its own permission matrix, which its README and guides link to.
+  // A profile change in lib/mcp/agents.ts updates both files.
+  { from: "dashboard/data/synthetic/public-tree/PERMISSION_MATRIX.md", to: "docs/security/PERMISSION_MATRIX.md" },
   // The internal LICENSE forbids publication and carries an internal classification; the public tree gets a
   // view-only proprietary license. Gaffer approves its wording before the first publication.
   { from: "dashboard/data/synthetic/public-tree/LICENSE", to: "LICENSE" },
