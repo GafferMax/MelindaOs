@@ -65,7 +65,7 @@
 @keyframes melinda-pulse { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
 /* A change Melinda prepared (2026-11-22): nothing is written until Konfirmasi. */
 .melinda-proposal { display: flex; flex-direction: column; gap: 8px; margin: 4px 0; padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; background: var(--surface); }
-.melinda-proposal-kind { margin: 0; font-size: var(--type-micro); color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+.melinda-proposal-kind { margin: 0; font-size: var(--type-micro); color: var(--color-text-secondary); }
 .melinda-proposal-summary { margin: 0; font-size: var(--type-body); color: var(--color-text-primary); overflow-wrap: anywhere; }
 .melinda-proposal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .melinda-proposal-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: var(--type-meta); cursor: pointer; transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease); }

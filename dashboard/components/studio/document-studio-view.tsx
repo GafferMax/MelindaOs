@@ -200,7 +200,7 @@ function LegacyDocumentStudioView({ pdfAvailable = true }: { pdfAvailable?: bool
   const isSpoValid = isSpoComplete(spo);
 
   return (
-    <article className="swiss-report-sheet melinda-management-sheet tool-workspace tool-studio" aria-label="Studio Dokumen Rumah Sakit">
+    <article className="swiss-report-sheet melinda-management-sheet tool-studio" aria-label="Studio Dokumen Rumah Sakit">
       {/* The page head (title and tabs) lives in DocumentStudioView; this line keeps the drafting status in view. */}
       <p className="studio-meta" role="status">
         Status tata naskah: <strong className={docType !== "spo" || isSpoValid ? undefined : "studio-unsaved"}>{docType !== "spo" ? "Draf untuk koreksi" : isSpoValid ? "Isian dasar lengkap" : "Masih ada elemen kosong"}</strong>
