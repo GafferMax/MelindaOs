@@ -35,7 +35,7 @@ const STALE_MS = 24 * 60 * 60 * 1000;
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 /**
- * Aggregate view for one Ops bot. Sections the profile does not list are omitted entirely, including payer mixes that
+ * Aggregate view for one agent profile. Sections the profile does not list are omitted entirely, including payer mixes that
  * live inside an otherwise allowed feed. Named DPJP rows are never included. Counts of 1 stay counts: small-cell
  * suppression is not applied here.
  */

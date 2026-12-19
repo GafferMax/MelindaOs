@@ -1,6 +1,6 @@
 import { DirectorApiError, jsonResponse, rateLimit, readBoundedJson } from "../director/director-api";
 import { logError } from "../log";
-import { agentMayUse, agentProfile, isOpsBot } from "./agents";
+import { agentMayUse, agentProfile } from "./agents";
 import { authenticateMcp, credentialOf, type McpAuthContext } from "./auth";
 import { mcpChallenge } from "./oauth";
 import { executeMcpTool, MCP_ICONS, MCP_LOGO_URL, MCP_TOOLS, McpToolError } from "./tools";
@@ -53,11 +53,7 @@ async function handleJsonRpcMessage(message: unknown, ctx: McpAuthContext) {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: `MelindaOS MCP aktif untuk agent '${ctx.agentId}'. Hanya tool yang diizinkan untuk agent ini yang tersedia.${
-          isOpsBot(ctx.agentId)
-            ? " Bot Ops ini hanya membaca agregat. Semua komunikasi antar-bot lewat Katt Von.D; tool tulis dan tool klinis tidak tersedia."
-            : ""
-        }`,
+        instructions: `MelindaOS MCP aktif untuk agent '${ctx.agentId}'. Hanya tool yang diizinkan untuk agent ini yang tersedia.`,
       });
 
     case "notifications/initialized":

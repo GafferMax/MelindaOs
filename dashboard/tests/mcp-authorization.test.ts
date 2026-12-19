@@ -8,7 +8,7 @@ import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, M
 import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
-const TOKENS = { katt: "synthetic-katt-token-1", atlasdot: "synthetic-atlasdot-token-1", "claude-duet": "synthetic-duet-token-1", "grok-ops": "synthetic-grok-token-1" } as const;
+const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", "grok-ops": "synthetic-grok-token-1" } as const;
 const ROTATED_KATT = "synthetic-katt-token-2";
 const LEGACY = "synthetic-shared-legacy-token";
 const WRITE_TOOLS = ["simpan_jadwal", "ubah_status_tugas", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman"];
@@ -16,7 +16,7 @@ const WRITE_TOOLS = ["simpan_jadwal", "ubah_status_tugas", "buat_arahan", "terbi
 function agentTokensEnv() {
   return JSON.stringify({
     katt: [hashSecret(TOKENS.katt), hashSecret(ROTATED_KATT)],
-    atlasdot: hashSecret(TOKENS.atlasdot),
+    evelyn: hashSecret(TOKENS.evelyn),
     "claude-duet": hashSecret(TOKENS["claude-duet"]),
     "grok-ops": hashSecret(TOKENS["grok-ops"]),
   });
@@ -47,12 +47,34 @@ describe("agent permission profiles", () => {
       expect(agentMayUse("katt", tool), tool).toBe(false);
       expect(agentMayUse("claude-duet", tool), tool).toBe(false);
     }
-    expect(agentMayUse("atlasdot", "ubah_status_tugas")).toBe(true);
+    expect(agentMayUse("grok-ops", "ubah_status_tugas")).toBe(true);
     expect(agentMayUse("grok-ops", "sinkronkan_halaman")).toBe(true);
-    expect(agentMayUse("atlasdot", "simpan_jadwal")).toBe(true);
     expect(agentMayUse("katt", "simpan_jadwal")).toBe(false);
     expect(agentMayUse("grok-ops", "simpan_jadwal")).toBe(false);
-    expect(agentMayUse("atlasdot", "buat_arahan")).toBe(false);
+    expect(agentMayUse("grok-ops", "buat_arahan")).toBe(false);
+  });
+
+  it("know neither AtlasDot nor any of the ten removed Ops bots", () => {
+    const removed = ["atlasdot", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
+    for (const id of removed) {
+      expect(agentProfile(id), id).toBeNull();
+      expect(EXTERNAL_AGENT_IDS as readonly string[], id).not.toContain(id);
+      expect(agentMayUse(id, "agent_overview"), id).toBe(false);
+      expect(() => parseAgentTokenHashes(JSON.stringify({ [id]: "a".repeat(64) })), id).toThrow(McpAgentConfigError);
+    }
+  });
+
+  it("give Evelyn every tool except the clinical ones, with each write behind an approval", () => {
+    const evelyn = agentProfile("evelyn");
+    expect(EXTERNAL_AGENT_IDS).toContain("evelyn");
+    expect([...(evelyn?.tools ?? [])].sort()).toEqual(MCP_CANONICAL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)).sort());
+    expect(evelyn?.tools.size).toBe(18);
+    for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen"] as McpToolName[]) {
+      expect(agentMayUse("evelyn", tool), tool).toBe(true);
+      expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
+    }
+    expect(evelyn?.medifySections).toEqual([...MEDIFY_SECTIONS]);
+    expect(evelyn?.knowledgePaths).toBeNull();
   });
 
   it("give Alice every tool except the clinical ones, with each write behind an approval", () => {
@@ -68,7 +90,7 @@ describe("agent permission profiles", () => {
   });
 
   it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
-    expect(agentMayUse("atlasdot", "schedule_replace")).toBe(true);
+    expect(agentMayUse("evelyn", "schedule_replace")).toBe(true);
     expect(agentMayUse("grok-ops", "schedule_replace")).toBe(false);
     expect(agentMayUse("katt", "knowledge_get")).toBe(false);
     expect(agentMayUse("claude-duet", "knowledge_get")).toBe(true);
@@ -94,7 +116,7 @@ describe("agent token map", () => {
     ["an unknown agent", JSON.stringify({ alfred: "a".repeat(64) })],
     ["a hash that is not SHA-256 hex", JSON.stringify({ katt: "not-a-hash" })],
     ["three hashes", JSON.stringify({ katt: ["a".repeat(64), "b".repeat(64), "c".repeat(64)] })],
-    ["one hash for two agents", JSON.stringify({ katt: "a".repeat(64), atlasdot: "a".repeat(64) })],
+    ["one hash for two agents", JSON.stringify({ katt: "a".repeat(64), evelyn: "a".repeat(64) })],
   ])("refuses %s", (_label, raw) => {
     expect(() => parseAgentTokenHashes(raw)).toThrow();
   });
@@ -154,6 +176,20 @@ describe("/api/mcp with agent tokens", () => {
     const legacy = await listTools(LEGACY);
     expect(legacy).toContain("buat_arahan");
     for (const tool of CLINICAL_TOOLS) expect(legacy).not.toContain(tool);
+    const evelyn = await listTools(TOKENS.evelyn);
+    expect(evelyn).toHaveLength(18);
+    for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen", "baca_jadwal", "baca_dokumen", "baca_medify"]) expect(evelyn, tool).toContain(tool);
+    for (const tool of CLINICAL_TOOLS) expect(evelyn, tool).not.toContain(tool);
+  });
+
+  it("refuses a token for a removed id and fails closed when one is left in the map", async () => {
+    expect((await POST(rpc("tools/list", {}, "synthetic-atlasdot-token-1"))).status).toBe(401);
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: hashSecret(TOKENS.katt), atlasdot: hashSecret("synthetic-atlasdot-token-1") }));
+    expect((await POST(rpc("tools/list", {}, TOKENS.katt))).status).toBe(503);
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", agentTokensEnv());
+    vi.stubEnv("MELINDAOS_MCP_MEL_FINANCE_OPS_TOKEN_HASH", hashSecret("synthetic-ops-token"));
+    expect((await POST(rpc("tools/list", {}, "synthetic-ops-token"))).status).toBe(401);
+    expect((await POST(rpc("tools/list", {}, TOKENS.katt))).status).toBe(200);
   });
 
   it("runs a legacy per-bot token as director-legacy: no clinical tool listed or callable", async () => {
@@ -181,7 +217,8 @@ describe("/api/mcp with agent tokens", () => {
     for (const [token, name] of [
       [TOKENS.katt, "ubah_status_tugas"],
       [TOKENS.katt, "knowledge_get"],
-      [TOKENS.atlasdot, "buat_arahan"],
+      [TOKENS["grok-ops"], "buat_arahan"],
+      [TOKENS.evelyn, "baca_roster"],
       [TOKENS["grok-ops"], "schedule_replace"],
       [TOKENS["claude-duet"], "terbitkan_warta"],
       [TOKENS["grok-ops"], "baca_handover"],
@@ -191,7 +228,7 @@ describe("/api/mcp with agent tokens", () => {
       expect(result.isError, `${token} ${name}`).toBe(true);
       expect(result.text).toMatch(/Akses ditolak/);
     }
-    const unknown = await callTool(TOKENS.atlasdot, "hapus_semua");
+    const unknown = await callTool(TOKENS.evelyn, "hapus_semua");
     expect(unknown.isError).toBe(true);
     expect(unknown.text).toMatch(/tidak ditemukan/);
   });

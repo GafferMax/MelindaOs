@@ -8,7 +8,7 @@ const origin = "https://synthetic.example";
 const salt = "00112233445566778899aabbccddeeff";
 const passcodeHash = `scrypt$${salt}$${scryptSync("synthetic-test-passcode", salt, 64).toString("hex")}`;
 const id = "00000000-0000-4000-8000-0000000000a1";
-const row = { id, requester: "atlasdot", tool: "ubah_status_tugas", resource: "task:T-1", requestId: "atlasdot-req-0001", payloadHash: "a".repeat(64), summary: "atlasdot: ubah_status_tugas task:T-1", epoch: 2, status: "pending", expiresAt: "2026-11-29T08:00:00.000Z", decidedBy: null, decidedAt: null, consumedAt: null, completedAt: null, outcome: null, createdAt: "2026-11-28T08:00:00.000Z" };
+const row = { id, requester: "evelyn", tool: "ubah_status_tugas", resource: "task:T-1", requestId: "evelyn-req-0001", payloadHash: "a".repeat(64), summary: "evelyn: ubah_status_tugas task:T-1", epoch: 2, status: "pending", expiresAt: "2026-11-29T08:00:00.000Z", decidedBy: null, decidedAt: null, consumedAt: null, completedAt: null, outcome: null, createdAt: "2026-11-28T08:00:00.000Z" };
 
 type Call = { command: string; args: Record<string, unknown> };
 let calls: Call[];
@@ -104,7 +104,7 @@ describe("agent approval review", () => {
 
   it.each([
     ["an unknown decision", { decision: "maybe" }, id],
-    ["an extra field", { decision: "approved", approver: "atlasdot" }, id],
+    ["an extra field", { decision: "approved", approver: "evelyn" }, id],
     ["a malformed id", { decision: "approved" }, "not-a-uuid"],
   ])("refuses %s before calling the store", async (_label, body, target) => {
     expect((await decide(body, undefined, target)).status).toBeGreaterThanOrEqual(400);

@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentApprovalReview } from "@/components/agents/agent-approval-review";
 
 const pending = {
-  id: "00000000-0000-4000-8000-0000000000b1", requester: "atlasdot", tool: "ubah_status_tugas", resource: "task:T-1",
-  summary: 'atlasdot: Ubah status "<b>Audit</b>" menjadi selesai', args: { task_id: "T-1", status: "selesai", catatan: "<i>dari agent</i>" }, status: "pending",
+  id: "00000000-0000-4000-8000-0000000000b1", requester: "evelyn", tool: "ubah_status_tugas", resource: "task:T-1",
+  summary: 'evelyn: Ubah status "<b>Audit</b>" menjadi selesai', args: { task_id: "T-1", status: "selesai", catatan: "<i>dari agent</i>" }, status: "pending",
   expiresAt: "2026-11-29T08:00:00.000Z", decidedBy: null, decidedAt: null, completedAt: null, createdAt: "2026-11-28T08:00:00.000Z",
 };
 
@@ -32,7 +32,7 @@ describe("agent approval panel", () => {
     stubFetch();
     const { container } = render(<AgentApprovalReview />);
     expect(await screen.findByText("ubah_status_tugas · task:T-1")).toBeTruthy();
-    expect(screen.getByText(/Peminta: atlasdot/)).toBeTruthy();
+    expect(screen.getByText(/Peminta: evelyn/)).toBeTruthy();
     expect(container.innerHTML).toContain("&lt;b&gt;Audit&lt;/b&gt;");
     expect(container.querySelector("b")).toBeNull();
     // The full arguments are shown, as escaped text.

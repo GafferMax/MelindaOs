@@ -2,7 +2,7 @@
 
 `/api/mcp` bisa dipasang sebagai **custom connector** di claude.ai, Claude Desktop, dan aplikasi Claude di ponsel. Claude masuk lewat OAuth 2.1: Direktur menyetujui sekali di halaman persetujuan MelindaOS, lalu Claude memakai token yang diperbarui sendiri.
 
-Kode ada di `dashboard/lib/mcp/oauth.ts`. Token statis Bearer yang sudah ada (`MELINDAOS_MCP_AGENT_TOKENS`, token Ops bot, token lama) tetap berjalan seperti sebelumnya.
+Kode ada di `dashboard/lib/mcp/oauth.ts`. Token statis Bearer yang sudah ada (`MELINDAOS_MCP_AGENT_TOKENS`, token lama) tetap berjalan seperti sebelumnya.
 
 ## Apa yang didapat Claude
 

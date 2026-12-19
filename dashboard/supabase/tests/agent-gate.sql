@@ -48,7 +48,7 @@ begin
     public.melinda_agent_gate('approval_consume', bind || jsonb_build_object('tool', 'buat_arahan')),
     public.melinda_agent_gate('approval_consume', bind || jsonb_build_object('resource', 'task:ACT-QA-02')),
     public.melinda_agent_gate('approval_consume', bind || jsonb_build_object('requestId', 'grok-ops-qa-req-0002')),
-    public.melinda_agent_gate('approval_consume', bind || jsonb_build_object('requester', 'atlasdot'))
+    public.melinda_agent_gate('approval_consume', bind || jsonb_build_object('requester', 'evelyn'))
   ] loop
     if result->>'errorCode' <> 'mismatch' then raise exception 'Substituted binding accepted: %', result; end if;
   end loop;
@@ -131,8 +131,8 @@ do $$
 declare
   result jsonb;
   approval_id text;
-  base jsonb := jsonb_build_object('requester','atlasdot','tool','simpan_jadwal','resource','jadwal:2099-02-01',
-    'requestId','atlasdot-qa-cap-0001','payloadHash', repeat('c', 64), 'summary','Ganti jadwal',
+  base jsonb := jsonb_build_object('requester','evelyn','tool','simpan_jadwal','resource','jadwal:2099-02-01',
+    'requestId','evelyn-qa-cap-0001','payloadHash', repeat('c', 64), 'summary','Ganti jadwal',
     'args', jsonb_build_object('date','2099-02-01','items', jsonb_build_array(jsonb_build_object('start','08:00','title','Rapat'))),
     'now','2099-02-01T00:00:00Z');
   bind jsonb;
@@ -152,16 +152,16 @@ begin
   if (result->>'consumed')::boolean or result->'approval'->>'status' <> 'expired' then raise exception 'Fourth start allowed: %', result; end if;
 
   -- A start row is accepted, and the audit of one approval can be read on its own (the retake check).
-  result := public.melinda_agent_gate('audit_write', jsonb_build_object('agentId','atlasdot','authMode','agent_token','domain','rsia-melinda',
+  result := public.melinda_agent_gate('audit_write', jsonb_build_object('agentId','evelyn','authMode','agent_token','domain','rsia-melinda',
     'tool','simpan_jadwal','authorization','allowed','approvalId', approval_id,'execution','started','verification','not_applicable'));
   if result ? 'errorCode' then raise exception 'Start row refused: %', result; end if;
-  perform public.melinda_agent_gate('audit_write', jsonb_build_object('agentId','atlasdot','authMode','agent_token','domain','rsia-melinda',
+  perform public.melinda_agent_gate('audit_write', jsonb_build_object('agentId','evelyn','authMode','agent_token','domain','rsia-melinda',
     'tool','simpan_jadwal','authorization','allowed','execution','ok','verification','verified'));
   result := public.melinda_agent_gate('audit_list', jsonb_build_object('id', approval_id));
   if jsonb_array_length(result->'entries') <> 1 or result->'entries'->0->>'execution_result' <> 'started' then raise exception 'Audit approval filter failed: %', result; end if;
   -- Refused retries during a lease cannot push the start row out of the page the retake check reads.
   for i in 1..201 loop
-    perform public.melinda_agent_gate('audit_write', jsonb_build_object('agentId','atlasdot','authMode','agent_token','domain','rsia-melinda',
+    perform public.melinda_agent_gate('audit_write', jsonb_build_object('agentId','evelyn','authMode','agent_token','domain','rsia-melinda',
       'tool','simpan_jadwal','authorization','denied','approvalId', approval_id,'execution','not_run','verification','not_applicable'));
   end loop;
   result := public.melinda_agent_gate('audit_list', jsonb_build_object('id', approval_id, 'authorization', 'allowed', 'limit', 200));
@@ -169,20 +169,20 @@ begin
 
   -- Twenty open requests per agent; the twenty-first is refused until one is decided or expires.
   for i in 1..20 loop
-    result := public.melinda_agent_gate('approval_request', base || jsonb_build_object('requestId', 'atlasdot-qa-queue-' || lpad(i::text, 3, '0'), 'now', '2099-03-01T00:00:00Z'));
+    result := public.melinda_agent_gate('approval_request', base || jsonb_build_object('requestId', 'evelyn-qa-queue-' || lpad(i::text, 3, '0'), 'now', '2099-03-01T00:00:00Z'));
     if result ? 'errorCode' then raise exception 'Request % refused: %', i, result; end if;
   end loop;
-  result := public.melinda_agent_gate('approval_request', base || jsonb_build_object('requestId', 'atlasdot-qa-queue-021', 'now', '2099-03-01T00:00:00Z'));
+  result := public.melinda_agent_gate('approval_request', base || jsonb_build_object('requestId', 'evelyn-qa-queue-021', 'now', '2099-03-01T00:00:00Z'));
   if result->>'errorCode' <> 'too_many_pending' then raise exception 'Queue cap not enforced: %', result; end if;
   -- Another agent is not blocked by this one.
   result := public.melinda_agent_gate('approval_request', base || jsonb_build_object('requester', 'grok-ops', 'requestId', 'grok-ops-qa-queue-1', 'now', '2099-03-01T00:00:00Z'));
   if result ? 'errorCode' then raise exception 'Queue cap leaked across agents: %', result; end if;
   -- After expiry the list sweeps them and the agent may ask again.
   perform public.melinda_agent_gate('approval_list', jsonb_build_object('status', 'pending', 'now', '2099-03-02T00:00:00Z'));
-  if exists (select 1 from melinda_private.agent_approvals where requester = 'atlasdot' and status = 'pending' and expires_at <= '2099-03-02T00:00:00Z') then
+  if exists (select 1 from melinda_private.agent_approvals where requester = 'evelyn' and status = 'pending' and expires_at <= '2099-03-02T00:00:00Z') then
     raise exception 'Expired requests were not swept';
   end if;
-  result := public.melinda_agent_gate('approval_request', base || jsonb_build_object('requestId', 'atlasdot-qa-queue-022', 'now', '2099-03-02T00:00:00Z'));
+  result := public.melinda_agent_gate('approval_request', base || jsonb_build_object('requestId', 'evelyn-qa-queue-022', 'now', '2099-03-02T00:00:00Z'));
   if result ? 'errorCode' then raise exception 'Request after sweep refused: %', result; end if;
 end $$;
 
