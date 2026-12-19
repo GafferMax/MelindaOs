@@ -54,8 +54,8 @@ describe("agent permission profiles", () => {
     expect(agentMayUse("grok-ops", "buat_arahan")).toBe(false);
   });
 
-  it("know neither AtlasDot nor any of the ten removed Ops bots", () => {
-    const removed = ["atlasdot", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
+  it("know none of the removed ids", () => {
+    const removed = ["retired-agent", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
     for (const id of removed) {
       expect(agentProfile(id), id).toBeNull();
       expect(EXTERNAL_AGENT_IDS as readonly string[], id).not.toContain(id);
@@ -183,8 +183,8 @@ describe("/api/mcp with agent tokens", () => {
   });
 
   it("refuses a token for a removed id and fails closed when one is left in the map", async () => {
-    expect((await POST(rpc("tools/list", {}, "synthetic-atlasdot-token-1"))).status).toBe(401);
-    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: hashSecret(TOKENS.katt), atlasdot: hashSecret("synthetic-atlasdot-token-1") }));
+    expect((await POST(rpc("tools/list", {}, "synthetic-retired-token-1"))).status).toBe(401);
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: hashSecret(TOKENS.katt), "retired-agent": hashSecret("synthetic-retired-token-1") }));
     expect((await POST(rpc("tools/list", {}, TOKENS.katt))).status).toBe(503);
     vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", agentTokensEnv());
     vi.stubEnv("MELINDAOS_MCP_MEL_FINANCE_OPS_TOKEN_HASH", hashSecret("synthetic-ops-token"));

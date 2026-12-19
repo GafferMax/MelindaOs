@@ -17,7 +17,7 @@ The claude.ai custom connector signs in with OAuth and always runs as the read-o
 | `director-legacy` | every non-clinical tool | all of those writes, after approval | no | legacy unsectioned view |
 | `director` | all tools | direct (signed-in session) | yes | legacy unsectioned view |
 
-`grok-ops` is the shared identity of the older Grok Fleet in [`docs/guides/grok-fleet-prompts.md`](../guides/grok-fleet-prompts.md). The `atlasdot` identity and the ten per-bot Ops identities (`mel-exec-ops` through `mel-media-ops`) were removed; a token map that still names one of them refuses every agent token (503).
+`grok-ops` is the shared identity of the older Grok Fleet in [`docs/guides/grok-fleet-prompts.md`](../guides/grok-fleet-prompts.md). The ten per-bot Ops identities (`mel-exec-ops` through `mel-media-ops`) were removed; a token map that still names one of them refuses every agent token (503).
 
 ## Rules
 

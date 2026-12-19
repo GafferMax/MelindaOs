@@ -137,7 +137,7 @@ describe("mcp-agent-token script", () => {
     expect(token && sha256).toBeTruthy();
     expect(createHash("sha256").update(token ?? "").digest("hex")).toBe(sha256);
     expect(ok.stdout).toContain("MELINDAOS_MCP_AGENT_TOKENS");
-    for (const id of ["director-legacy", "atlasdot", "mel-media-ops"]) {
+    for (const id of ["director-legacy", "retired-agent", "mel-media-ops"]) {
       const bad = run(id);
       expect(bad.status, id).not.toBe(0);
       expect(bad.stdout, id).not.toMatch(/token:/);
