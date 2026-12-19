@@ -166,10 +166,10 @@ beforeEach(() => {
 describe("approval-gated MCP writes", () => {
   it("requires a request id from every token on a write", async () => {
     const { config } = gateStore();
-    for (const ctx of [{ agentId: "atlasdot", mode: "agent_token" }, { agentId: "director-legacy", mode: "master_token" }] as const) {
+    for (const ctx of [{ agentId: "evelyn", mode: "agent_token" }, { agentId: "director-legacy", mode: "master_token" }] as const) {
       await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan" }, { ...ctx, config }, now)).rejects.toThrow(/request_id/);
     }
-    await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", request_id: "short" }, { agentId: "atlasdot", mode: "agent_token", config }, now)).rejects.toThrow(/request_id/);
+    await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", request_id: "short" }, { agentId: "evelyn", mode: "agent_token", config }, now)).rejects.toThrow(/request_id/);
   });
 
   it("runs nothing until the Director approves, then runs once and never again", async () => {
@@ -207,7 +207,7 @@ describe("approval-gated MCP writes", () => {
 
   it("refuses an approval used with another payload, tool, task, request or agent", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "atlas-req-0001" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -401,7 +401,7 @@ describe("approval-gated MCP writes", () => {
 
   it("does not let a run that lost its attempt start or complete", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "atlas-fence-001" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -415,7 +415,7 @@ describe("approval-gated MCP writes", () => {
   it("handles 100 mixed requests with duplicates and injected failures without a duplicate row", async () => {
     const store = gateStore({ failCreates: 7 });
     const agents: McpAuthContext[] = [
-      { agentId: "atlasdot", mode: "agent_token", config: store.config },
+      { agentId: "evelyn", mode: "agent_token", config: store.config },
       { agentId: "grok-ops", mode: "agent_token", config: store.config },
     ];
     const requests = Array.from({ length: 100 }, (_, i) => ({ ctx: agents[i % 2], args: { task_id: taskId, status: "berjalan", catatan: "Sintetis", request_id: `mixed-req-${String(i % 30).padStart(4, "0")}` } }));
@@ -535,7 +535,7 @@ describe("approval-gated MCP writes", () => {
 
   it("runs the arguments the Director reviewed, as of the moment they were requested", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "atlas-stored-01" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     expect(store.approvals.get(approval_id)?.args).toEqual(args);
@@ -574,7 +574,7 @@ describe("approval-gated MCP writes", () => {
 
   it("does not run when the audit row cannot be written", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "atlas-audit-01" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -587,7 +587,7 @@ describe("approval-gated MCP writes", () => {
 
   it("tells the agent not to retry when the completion could not be recorded", async () => {
     const store = gateStore({ failComplete: true });
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "atlas-complete-1" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -600,7 +600,7 @@ describe("approval-gated MCP writes", () => {
   it("does not run twice when a retake follows a run whose completion was lost", async () => {
     const opts = { failComplete: true };
     const store = gateStore(opts);
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "atlas-retake-01" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -619,7 +619,7 @@ describe("approval-gated MCP writes", () => {
 
   it("refuses to rerun a start that left no outcome", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "atlas-crash-001" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -651,14 +651,14 @@ describe("approval-gated MCP writes", () => {
 
   it("never reads the digits of a server-issued approval id as a patient identifier", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const digits = "35780112-3456-4789-8012-345678901234";
     await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", request_id: "atlas-uuid-0001", approval_id: digits }, ctx, now)).rejects.toThrow(/tidak cocok/);
   });
 
   it("explains a full approval queue", async () => {
     const store = gateStore({ pendingLimit: 0 });
-    await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", request_id: "atlas-queue-001" }, { agentId: "atlasdot", mode: "agent_token", config: store.config }, now)).rejects.toThrow(/20 permintaan/);
+    await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", request_id: "atlas-queue-001" }, { agentId: "evelyn", mode: "agent_token", config: store.config }, now)).rejects.toThrow(/20 permintaan/);
   });
 
   it("never writes an unsafe unknown tool name to the audit", async () => {

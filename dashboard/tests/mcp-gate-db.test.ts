@@ -51,7 +51,7 @@ describe.skipIf(!enabled)("MCP dispatcher on a real database", () => {
   it("requests, waits for the Director, runs once, refuses a replay and audits every step", async () => {
     // Letters only after the prefix: a long digit run would be read as a NIK by the patient-data guard.
     const requestId = `qa-run-${randomUUID().replace(/[^a-f]/g, "").slice(0, 16)}`;
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config };
     const args = { task_id: VAULT_TASKS[0].id, status: "berjalan", request_id: requestId };
 
     const pending = (await executeMcpTool("ubah_status_tugas", args, ctx)) as { status: string; approval_id: string };
@@ -59,7 +59,7 @@ describe.skipIf(!enabled)("MCP dispatcher on a real database", () => {
     const early = (await executeMcpTool("ubah_status_tugas", { ...args, approval_id: pending.approval_id }, ctx)) as { status: string };
     expect(early.status).toBe("pending");
 
-    await expect(decideApproval(config, pending.approval_id, "atlasdot", "approved")).rejects.toMatchObject({ code: "self_approval" });
+    await expect(decideApproval(config, pending.approval_id, "evelyn", "approved")).rejects.toMatchObject({ code: "self_approval" });
     await decideApproval(config, pending.approval_id, "director:qa", "approved");
 
     await expect(executeMcpTool("ubah_status_tugas", { ...args, status: "selesai", approval_id: pending.approval_id }, ctx)).rejects.toThrow(/tidak cocok/);
@@ -68,7 +68,7 @@ describe.skipIf(!enabled)("MCP dispatcher on a real database", () => {
     const replay = (await executeMcpTool("ubah_status_tugas", { ...args, approval_id: pending.approval_id }, ctx)) as { status: string };
     expect(replay.status).toBe("sudah_dijalankan");
 
-    const fullId = `atlasdot-${requestId}`;
+    const fullId = `evelyn-${requestId}`;
     const status = await psql(`select status from melinda_private.agent_approvals where id = '${pending.approval_id}'`, false);
     expect(status).toBe("completed");
     const rows = (await psql(`select authorization_result || '/' || execution_result from melinda_private.mcp_agent_audit where request_id = '${fullId}' order by id`, false)).split(/\r?\n/);
@@ -86,7 +86,7 @@ describe.skipIf(!enabled)("MCP dispatcher on a real database", () => {
     // The same store, except that every completion is lost on the way.
     const lossy = { store: { call: (command: string, args: Record<string, unknown>, rpc?: Parameters<DirectorAuthConfiguration["store"]["call"]>[2]) =>
       command === "approval_complete" ? Promise.reject(new Error("synthetic completion loss")) : config.store.call(command, args, rpc) } } as unknown as DirectorAuthConfiguration;
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config: lossy };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: lossy };
     const args = { task_id: VAULT_TASKS[0].id, status: "berjalan", request_id: requestId };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx)) as { approval_id: string };
     await decideApproval(config, approval_id, "director:qa", "approved");
@@ -96,7 +96,7 @@ describe.skipIf(!enabled)("MCP dispatcher on a real database", () => {
     await psql(`update melinda_private.agent_approvals set consumed_at = consumed_at - interval '10 minutes' where id = '${approval_id}'`, false);
     const again = (await executeMcpTool("ubah_status_tugas", { ...args, approval_id }, { ...ctx, config })) as { status: string };
     expect(again.status).toBe("sudah_dijalankan");
-    const fullId = `atlasdot-${requestId}`;
+    const fullId = `evelyn-${requestId}`;
     expect(await psql(`select count(*) from melinda_private.instructions where request_key ='vault-${VAULT_TASKS[0].id}-req-${fullId}'`, false)).toBe("1");
     expect(await psql(`select status || '/' || attempts from melinda_private.agent_approvals where id = '${approval_id}'`, false)).toBe("completed/2");
     expect(await psql(`select count(*) from melinda_private.mcp_agent_audit where approval_id = '${approval_id}' and execution_result = 'started'`, false)).toBe("1");
@@ -104,7 +104,7 @@ describe.skipIf(!enabled)("MCP dispatcher on a real database", () => {
 
   it("does not reopen an unknown outcome whose write the audit shows landed", async () => {
     const requestId = `qa-landed-${randomUUID().replace(/[^a-f]/g, "").slice(0, 16)}`;
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config };
     const args = { task_id: VAULT_TASKS[0].id, status: "berjalan", request_id: requestId };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx)) as { approval_id: string };
     await decideApproval(config, approval_id, "director:qa", "approved");
@@ -119,15 +119,15 @@ describe.skipIf(!enabled)("MCP dispatcher on a real database", () => {
 
   it("reopens a start that left no outcome and runs it once in the new epoch", async () => {
     const requestId = `qa-reopen-${randomUUID().replace(/[^a-f]/g, "").slice(0, 16)}`;
-    const ctx: McpAuthContext = { agentId: "atlasdot", mode: "agent_token", config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config };
     const args = { task_id: VAULT_TASKS[0].id, status: "berjalan", request_id: requestId };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx)) as { approval_id: string };
     await decideApproval(config, approval_id, "director:qa", "approved");
     // A process takes the run, writes its start row and dies.
-    const fullId = `atlasdot-${requestId}`;
+    const fullId = `evelyn-${requestId}`;
     const approval = await psql(`select payload_hash || '|' || resource from melinda_private.agent_approvals where id = '${approval_id}'`, false);
     const [payloadHash, resource] = approval.split("|");
-    const binding = { id: approval_id, requester: "atlasdot", tool: "ubah_status_tugas", resource, requestId: fullId, payloadHash };
+    const binding = { id: approval_id, requester: "evelyn", tool: "ubah_status_tugas", resource, requestId: fullId, payloadHash };
     await config.store.call("approval_consume", binding, "melinda_agent_gate");
     await config.store.call("approval_start", { id: approval_id, requestId: fullId, attempt: 1, epoch: 0, authMode: "agent_token", domain: "rsia-melinda" }, "melinda_agent_gate");
     await psql(`update melinda_private.agent_approvals set consumed_at = consumed_at - interval '10 minutes' where id = '${approval_id}'`, false);

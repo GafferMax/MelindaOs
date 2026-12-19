@@ -2,9 +2,9 @@
 
 Sumber: paket Melinda Agentic Hospital OS 2026-09-07 (`agents/*.md`, `specialists/prisma.md`, `communications/GLOBAL_CONDUCT.md`, `orchestration/trust_domains.yaml`, `orchestration/authority_matrix.yaml`). Isinya disesuaikan dengan plan Sentraverse dan dengan akses MelindaOS yang ada per 30 November 2026.
 
-> **Armada ini bukan 10 bot Ops.** Prompt di bawah memakai satu identitas bersama, `grok-ops` (ATLAS, AEGIS, FLOW, OPS, NEXUS, PEOPLE, LEDGER, CLAIMS, GUARDIAN, PRISMA). Itu tetap terdokumentasi di sini dan tidak dihapus.
+> **Status 2026-12-19.** Prompt di bawah memakai satu identitas bersama, `grok-ops` (ATLAS, AEGIS, FLOW, OPS, NEXUS, PEOPLE, LEDGER, CLAIMS, GUARDIAN, PRISMA). Token `grok-ops` dicabut dari produksi pada 2026-12-03, jadi armada ini tidak bisa masuk sampai token baru diterbitkan.
 >
-> Bot Ops yang terpisah (Executive, Finance, Hospital, Quality, Medical, Legal, People, Claims, Service, Media) punya id sendiri (`mel-exec-ops` … `mel-media-ops`), hanya baca agregat, dan **tidak** memakai `grok-ops`. Matriksnya: [`docs/security/PERMISSION_MATRIX.md`](../security/PERMISSION_MATRIX.md). Komunikasi bot Ops hanya lewat hub **Katt Von.D** (`katt`); mereka tidak punya tool tulis dan tidak saling berkirim pesan. Jangan menempel token di prompt mana pun.
+> Identitas `atlasdot` dan sepuluh bot Ops (`mel-exec-ops` … `mel-media-ops`) dihapus dari kode pada 2026-12-19. Di prompt di bawah, setiap rujukan ke AtlasDot adalah catatan lama: peran koordinasi eksekutif dan pengajuan tulis sekarang dipegang Evelyn (`evelyn`, Turnstone). Matriks: [`docs/security/PERMISSION_MATRIX.md`](../security/PERMISSION_MATRIX.md). Jangan menempel token di prompt mana pun.
 
 ## Catatan untuk Direktur sebelum memasang
 

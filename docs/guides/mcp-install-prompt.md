@@ -62,11 +62,8 @@ Context:
     per-bot token (MELINDAOS_MCP_TOKEN_HASHES) or the old shared token (MELINDAOS_MCP_TOKEN /
     MELINDAOS_MCP_TOKEN_HASH). Without a token only a Director login cookie is accepted.
   * Local file mode (MELINDAOS_DIRECTOR_STORE unset): no token needed.
-  * The token decides the agent: an agent token from MELINDAOS_MCP_AGENT_TOKENS (katt, atlasdot,
-    claude-duet, grok-ops, alice, and the ten Ops bots mel-exec-ops … mel-media-ops) or an Ops bot hash in
-    its own MELINDAOS_MCP_MEL_*_TOKEN_HASH variable. A legacy per-bot or shared token runs as
-    director-legacy. An Ops bot id in MELINDAOS_MCP_TOKEN_HASHES is rejected (503): those ids are not
-    director-legacy. Ops bots are read-only; Medify sections and the folder allow-list are in the matrix.
+  * The token decides the agent: an agent token from MELINDAOS_MCP_AGENT_TOKENS (katt, claude-duet,
+    grok-ops, company-docs, alice, evelyn). A legacy per-bot or shared token runs as director-legacy.
     tools/list shows only that agent's tools; see docs/security/PERMISSION_MATRIX.md. A legacy
     token's name (for example `grokbot`, or `shared`) is kept for logs, rate limits and audit rows,
     and keeps one bot's request_id and approvals apart from another's; it grants nothing.
@@ -97,11 +94,11 @@ Rules:
 - Never print the token or save it to a committed file.
 ```
 
-Server side (operator): give each agent its own token in `MELINDAOS_MCP_AGENT_TOKENS` (see `dashboard/.env.example`). Each Ops bot instead uses its own `MELINDAOS_MCP_MEL_*_TOKEN_HASH` (hash only; generate with `node dashboard/scripts/mcp-agent-token.mjs <agent-id>`). Until some other legacy client has moved, its token in `MELINDAOS_MCP_TOKEN_HASHES` (one `name=sha256hex` entry, comma-separated) keeps working as `director-legacy`: no clinical tools, writes only after a Director approval. Do not put an Ops bot id in that legacy list. A malformed entry, or a hash equal to another configured token, rejects every token with 503, so a typo is visible at once. The legacy `MELINDAOS_MCP_TOKEN_HASH` is still accepted as credential `shared`; remove both legacy settings once every bot has moved. A Vercel env change applies only after a redeploy. Per-bot tokens were issued on 2026-11-26, one per platform (the operator laptop and GrokBot, whose agents share one token); production holds only hashes.
+Server side (operator): give each agent its own token in `MELINDAOS_MCP_AGENT_TOKENS` (see `dashboard/.env.example`). Generate a token and its hash with `node dashboard/scripts/mcp-agent-token.mjs <agent-id> --out <file outside the repository>`: the raw token goes to that file and only the hash is printed. Release the code that knows an id before adding it to the variable, and remove an id from the variable before releasing code that no longer knows it: an unknown id refuses every agent token (503). Until some other legacy client has moved, its token in `MELINDAOS_MCP_TOKEN_HASHES` (one `name=sha256hex` entry, comma-separated) keeps working as `director-legacy`: no clinical tools, writes only after a Director approval. A malformed entry, or a hash equal to another configured token, rejects every token with 503, so a typo is visible at once. The legacy `MELINDAOS_MCP_TOKEN_HASH` is still accepted as credential `shared`; remove both legacy settings once every bot has moved. A Vercel env change applies only after a redeploy. Per-bot tokens were issued on 2026-11-26, one per platform (the operator laptop and GrokBot, whose agents share one token); production holds only hashes.
 
 Diagnosing a 401: Vercel runtime logs carry `mcp_auth_rejected` with a `reason` (`missing`, `empty`, `format`, `mismatch`) and, for a mismatch, the first 8 hex characters of the presented token's SHA-256 (`fingerprint`). Compare it with the 8-character prefixes of the current hashes to tell a stale token from a wrong one. A successful token call logs `mcp_auth_ok` with the credential name.
 
-Client side (this laptop): Claude Code here is Claude Duet. Its raw token lives only in the Windows user env `MELINDAOS_CLAUDE_DUET_TOKEN`. The committed `.mcp.json` registers `melindaos-dashboard` with `${MELINDAOS_CLAUDE_DUET_TOKEN:-}` and hands the same token to `melindaos-agent` as `MELINDAOS_DASHBOARD_AGENT_TOKEN`, so Claude Code opened at the capsule root needs no prompt and is audited as `claude-duet`. AtlasDot runs in Codex desktop with `bearer_token_env_var = "MELINDAOS_ATLASDOT_TOKEN"`. For an agent on another machine, give it the token through its own env or secret store, never in chat or a file.
+Client side (this laptop): Claude Code here is Claude Duet. Its raw token lives only in the Windows user env `MELINDAOS_CLAUDE_DUET_TOKEN`. The committed `.mcp.json` registers `melindaos-dashboard` with `${MELINDAOS_CLAUDE_DUET_TOKEN:-}` and hands the same token to `melindaos-agent` as `MELINDAOS_DASHBOARD_AGENT_TOKEN`, so Claude Code opened at the capsule root needs no prompt and is audited as `claude-duet`. Evelyn runs in Turnstone: the token is typed into the custom MCP connector on the computer she lives on (`Settings -> Computers -> <computer> -> Connected apps -> On this device`), server URL `https://melindaos.app/api/mcp`, sent as a bearer token. The `atlasdot` identity was removed on 2026-12-19; the Windows user env `MELINDAOS_ATLASDOT_TOKEN` and the Codex entry that reads it no longer authenticate and can be deleted. For an agent on another machine, give it the token through its own env or secret store, never in chat or a file.
 
 ## Prompt 3 — Run the MAAF MCP (HTTP, operators only)
 

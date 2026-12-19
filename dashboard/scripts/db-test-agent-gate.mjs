@@ -62,7 +62,7 @@ const replay = await Promise.all(Array.from({ length: PARALLEL }, () => gate("ap
 if (replay.some((c) => c.consumed === true) || replay.some((c) => c.approval?.status !== "completed")) fail(`completed approval ran again ${JSON.stringify(replay)}`);
 
 // 6. Audit rows written from parallel connections all persist and stay append-only.
-const audit = { agentId: "atlasdot", authMode: "agent_token", domain: "rsia-melinda", requestId: binding.requestId, tool: binding.tool, authorization: "allowed", approvalId: id, execution: "ok", verification: "verified", resource: binding.resource, detail: { qa: true } };
+const audit = { agentId: "evelyn", authMode: "agent_token", domain: "rsia-melinda", requestId: binding.requestId, tool: binding.tool, authorization: "allowed", approvalId: id, execution: "ok", verification: "verified", resource: binding.resource, detail: { qa: true } };
 await Promise.all(Array.from({ length: PARALLEL }, () => gate("audit_write", audit)));
 const count = Number(await query(`select count(*) from melinda_private.mcp_agent_audit where request_id = '${binding.requestId}' and execution_result = 'ok';`));
 if (count !== PARALLEL) fail(`expected ${PARALLEL} audit rows, found ${count}`);

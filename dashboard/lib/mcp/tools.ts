@@ -496,7 +496,7 @@ const tokenCaller = (ctx: McpAuthContext) => ctx.mode === "agent_token" || ctx.m
 const TOKEN_HIDDEN_AUTHORITY = "L5_CLINICAL_ONLY";
 
 /**
- * The documents this caller may see. A token never gets an L5_CLINICAL_ONLY document, not even its title. An Ops bot
+ * The documents this caller may see. A token never gets an L5_CLINICAL_ONLY document, not even its title. A profile
  * with a folder allow-list also misses every other path, and a credential or HR folder even when the allow-list matches.
  */
 function visibleDocuments(docs: KnowledgeDocument[], ctx: McpAuthContext): KnowledgeDocument[] {
