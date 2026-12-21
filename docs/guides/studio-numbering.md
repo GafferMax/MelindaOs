@@ -27,3 +27,20 @@ on conflict (id) do nothing;
 ```
 
 Seri SPO dan formulir per unit ditambahkan dengan pola yang sama: `id = 'spo:<KODE>'` atau `'f:<KODE>'`, `reset_yearly = false`, `sequence_year = null`, dan `next_sequence` = nomor tertinggi yang sudah dikonfirmasi unit + 1. Baris lama per jenis (`spo`, `form`, `materi`, `monitoring`) tidak dipakai lagi oleh Studio.
+
+## Register nomor historis (migrasi `202612220001`)
+
+Disetujui Direktur 21 Desember 2026: semua nomor yang sudah tercetak pada dokumen RSIA dicatat apa adanya, tanpa dinomori ulang.
+
+1. Tabel `studio_number_history` menyimpan satu baris per nomor tercetak: nomor register, nomor tercetak, judul, status (`valid`, `valid_legacy_format`, `referenced`, `duplicate`, `inconsistent`, `unverified`), tanggal, catatan, dan sumbernya di MelindaOS.
+2. Bila satu nomor tercetak dipakai dua naskah, naskah yang terbit lebih dulu memegang nomor itu. Naskah yang terbit kemudian didaftarkan dengan sisipan, misalnya `022A/SK/RSIA-M/V/2022`, dan nomor tercetaknya tidak diubah.
+3. Trigger pada `studio_number_allocations` menolak finalisasi Studio jika nomornya sudah ada di register historis, baik sebagai nomor register maupun nomor tercetak. Finalisasi itu gagal dengan galat `number_in_history`, dan nomor tidak terpakai.
+4. Migrasi ini menambah seri SPO dan formulir untuk semua kode unit pedoman dalam keadaan **terkunci** (`reconciled = false`). Nomor awal diambil dari nomor tertinggi di inventaris: PONEK 105, UBS 053, URMIK 091, Lab 002, sedangkan unit lain mulai dari 001. Seri dibuka oleh administrator setelah kepala unit memastikan arsip kertasnya:
+
+```sql
+update melinda_private.studio_number_series
+set next_sequence = <nomor tertinggi terkonfirmasi + 1>, reconciled = true
+where id = 'spo:PONEK';
+```
+
+5. Daftar dokumennya bersifat privat dan tidak disimpan di repositori. Isinya dimuat dengan berkas SQL terpisah dari inventaris internal (`inventaris-penomoran-dokumen-rsia-2026-12-21`). Seri lama yang ditutup, yaitu penghitung bersama 2026, seri generator November 2026 (`SPO-OBG`, `SK-DIR`, `FORM-CP`, dan lainnya), serta kode akreditasi lama (`HPK`, `AP`, `PP`, `AKP`), tidak dilanjutkan.
