@@ -6,7 +6,7 @@ import { packageRevisionHash } from "./assemble-package";
 import type { StudioPackage } from "./contracts";
 import { editableSnapshot, type StudioActor, type StudioStore } from "./store";
 import { finalizationContext } from "./store";
-import { checkFinalization, formatDocumentNumber, requireDirector, type FinalizationContext, type NumberSeries } from "./finalize-package";
+import { allocateNumber, checkFinalization, requireDirector, seriesByDocument, type FinalizationContext, type NumberSeries } from "./finalize-package";
 import { DirectorApiError } from "../director/director-api";
 
 type FileData = { packages: Record<string, StudioPackage>; history: Record<string, StudioPackage[]>; events: { packageId: string; command: string; actor: StudioActor; at: string }[]; series?: NumberSeries[] };
@@ -82,11 +82,11 @@ export class FileStudioStore implements StudioStore {
       checkFinalization(current, context, issueDate, actor);
       data.series ??= structuredClone(context.series);
       const next = structuredClone(current);
+      const seriesIds = seriesByDocument(next.documents, context.unitCodes);
       for (const doc of next.documents) {
-        const series = data.series.find((s) => s.id === doc.kind && s.authority === doc.authority);
+        const series = data.series.find((s) => s.id === seriesIds[doc.id] && s.authority === doc.authority);
         if (!series) throw new DirectorApiError(422, "Register penomoran belum tersedia.");
-        doc.number = formatDocumentNumber(series, issueDate); doc.issueDate = issueDate;
-        series.nextSequence = series.nextSequence! + 1;
+        doc.number = allocateNumber(series, issueDate); doc.issueDate = issueDate;
         if (Object.values(data.packages).some((p) => p.documents.some((d) => d.number === doc.number))) throw new DirectorStoreError(409, "conflict");
       }
       next.status = "ready_for_signature"; next.revision++;

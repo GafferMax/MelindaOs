@@ -8,6 +8,8 @@ export type DocumentBlock =
   | { type: "input"; label: string; purpose: "operational" | "signature" };
 export type StudioDocument = {
   id: string; kind: DocumentKind; title: string; unit: string; authority: "director" | "owner";
+  /** Unit code in the document number when it differs from the code of `unit` (Pedoman Tata Naskah, kodefikasi unit). */
+  numberingUnit?: string;
   revision: string; number: string | null; issueDate: string | null;
   sections: { id: string; heading: string; blocks: DocumentBlock[] }[];
   sources: SourceRef[]; requirementIds: string[]; relatedDocumentIds: string[];
