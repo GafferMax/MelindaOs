@@ -17,8 +17,11 @@ const register = loadRequirementRegister();
 async function setup(reconciled = true) {
   const dir = await mkdtemp(join(tmpdir(), "studio-final-")); dirs.push(dir);
   const source: SourceSnapshot = { hash: "s", sources: ["org-2026", "identifikasi"].map((id) => ({ ...makeDocument().sources[0], id })), facts: [{ key: "director.name", value: "Test Director", sourceIds: ["org-2026"], status: "verified", usage: "static", effectiveFrom: "2026-01-01", effectiveUntil: null }] };
-  const series: NumberSeries[] = ["sk", "spo", "form", "materi", "monitoring"].map((id) => ({ id, format: `{seq}/${id}/{year}`, nextSequence: 1, authority: "director", sourceIds: ["org-2026"], reconciled }));
-  const context: import("@/lib/studio/finalize-package").FinalizationContext = { source, register, series, verifyEvidenceRef: async (ref: string) => ref === "/kredensial/signed-policy" };
+  const series: NumberSeries[] = [
+    { id: "sk", format: "{seq}/SK/RSIA-M/{month}/{year}", pad: 3, resetYearly: true, sequenceYear: 2026, nextSequence: 1, authority: "director", sourceIds: ["org-2026"], reconciled },
+    ...["spo", "f"].map((family) => ({ id: `${family}:KMKP`, format: `{seq}/KMKP/${family.toUpperCase()}/RSIA-M`, nextSequence: 1, authority: "director" as const, sourceIds: ["org-2026"], reconciled })),
+  ];
+  const context: import("@/lib/studio/finalize-package").FinalizationContext = { source, register, series, unitCodes: {}, verifyEvidenceRef: async (ref: string) => ref === "/kredensial/signed-policy" };
   const store = new FileStudioStore(dir, async () => context);
   async function create() {
     const pkg = assemblePackage({ packageKey: "identifikasi-pasien", source, register, applicability: Object.fromEntries(register.requirements.map((r) => [r.id, "applicable"])) });
@@ -38,7 +41,7 @@ describe("Studio finalization", () => {
     const { store, pkg } = await setup();
     const first = await store.finalize(pkg.id, 2, "request-1", "2026-11-05", director);
     const repeated = await store.finalize(pkg.id, 2, "request-1", "2026-11-05", director);
-    expect(repeated).toEqual(first); expect(first.documents[0].number).toBe("001/sk/2026");
+    expect(repeated).toEqual(first); expect(first.documents.map((d) => d.number)).toEqual(["001/SK/RSIA-M/XI/2026", "001/KMKP/SPO/RSIA-M", "001/KMKP/F/RSIA-M", "002/KMKP/F/RSIA-M", "003/KMKP/F/RSIA-M"]);
     expect(first.status).toBe("ready_for_signature"); expect(first.signature).toBeUndefined();
   });
   it("concurrent_packages_get_unique_numbers", async () => {

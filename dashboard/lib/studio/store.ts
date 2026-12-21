@@ -4,10 +4,11 @@ import { DirectorStoreError } from "../director/director-store";
 import { packageRevisionHash } from "./assemble-package";
 import type { StudioPackage } from "./contracts";
 import { FileStudioStore } from "./file-store";
-import { checkFinalization, requireDirector, type FinalizationContext } from "./finalize-package";
+import { checkFinalization, requireDirector, seriesByDocument, type FinalizationContext } from "./finalize-package";
 import { loadStudioSourceSnapshot } from "./source-snapshot";
 import { loadRequirementRegister } from "../starkes/requirements";
 import seeds from "../../data/studio/numbering-seeds.json";
+import unitCodes from "../../data/studio/unit-codes.json";
 import { DirectorApiError } from "../director/director-api";
 
 export type StudioActor = { role: "mutu" | "director"; reviewerId: string };
@@ -40,7 +41,7 @@ export function registeredSignature(ref: string, pkg: StudioPackage, signedAt: s
 }
 
 export async function finalizationContext(): Promise<FinalizationContext> {
-  return { source: await loadStudioSourceSnapshot(), register: loadRequirementRegister(), series: structuredClone(seeds) as FinalizationContext["series"], verifyEvidenceRef: registeredSignature };
+  return { source: await loadStudioSourceSnapshot(), register: loadRequirementRegister(), series: structuredClone(seeds) as FinalizationContext["series"], unitCodes: structuredClone(unitCodes.codes), verifyEvidenceRef: registeredSignature };
 }
 
 export function studioStore(): StudioStore {
@@ -63,7 +64,13 @@ export function studioStore(): StudioStore {
       const pkg = await store.get(id); const context = await finalizationContext();
       if (!pkg.finalization) checkFinalization(pkg, context, issueDate, actor);
       else if (pkg.snapshotHash !== context.source.hash) throw new DirectorApiError(422, "Sumber paket berubah.");
-      return call("finalize", { id, expectedRevision, requestId, issueDate, actor, revisionHash: packageRevisionHash(pkg), snapshotHash: context.source.hash, applicabilityHash: pkg.applicabilityHash, baselineId: context.register.baselineId });
+      try {
+        return await call("finalize", { id, expectedRevision, requestId, issueDate, actor, revisionHash: packageRevisionHash(pkg), snapshotHash: context.source.hash, applicabilityHash: pkg.applicabilityHash, baselineId: context.register.baselineId, seriesByDocument: seriesByDocument(pkg.documents, context.unitCodes) });
+      } catch (error) {
+        if (error instanceof DirectorStoreError && error.code === "numbering_unreconciled") throw new DirectorApiError(422, "Register penomoran belum direkonsiliasi.");
+        if (error instanceof DirectorStoreError && error.code === "numbering_year_closed") throw new DirectorApiError(422, "Tanggal penetapan berada pada tahun register yang sudah ditutup.");
+        throw error;
+      }
     },
     confirmSigned: async (id, expectedRevision, evidenceRef, signedAt, actor) => {
       requireDirector(actor);
