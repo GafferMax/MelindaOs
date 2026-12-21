@@ -1,4 +1,7 @@
 [
+  {"id":"keputusan-direktur-identitas","path":"knowledge/12_GOVERNANCE/knowledge/keputusan-direktur-identitas-dokumen.md","locator":"Nama dan Gelar Penanda Tangan","reviewedAt":"2026-12-21","status":"verified"},
+  {"id":"org-2026","path":"knowledge/01_HOSPITAL/governance/kb-manajemen-struktur-organisasi-rs.md","locator":"Bagan dan Pejabat Struktural 2026","reviewedAt":"2026-11-05","status":"verified"},
+  {"id":"identifikasi","path":"knowledge/06_CLINICAL_SAFETY/nursing_midwifery/kb-klinis-panduan-identifikasi-pasien.md","locator":"BAB III Tata Laksana","reviewedAt":"2026-12-21","status":"verified"},
   {"id":"source-priority","path":"knowledge/00_INDEX/SOURCE_PRIORITY.md","locator":"SOURCE PRIORITY","reviewedAt":"2026-11-05","status":"verified"},
   {"id":"regulatory-catalog","path":"knowledge/11_MACHINE_READABLE/licensing/kb-manajemen-official-source-catalog.md","locator":"Permenkes No. 6 Tahun 2026 tentang Rumah Sakit","reviewedAt":"2026-11-05","status":"verified"}
 ]

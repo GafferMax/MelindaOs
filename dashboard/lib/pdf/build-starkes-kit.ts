@@ -27,7 +27,7 @@ function table(p: PdfPainter, heading: string, rows: [string, string][]) {
  * All pages share one document and its fonts; nothing is pre-filled and there is no patient identity box.
  */
 export async function buildStarkesKitPdf(kits: Kit[], chapter: string): Promise<Uint8Array> {
-  const p = new PdfPainter({ marginX: 40, marginTop: 28, marginBottom: 28 });
+  const p = new PdfPainter();
   await p.init();
   p.footerLabel = `Kit bukti STARKES ${chapter}`;
   let first = true;

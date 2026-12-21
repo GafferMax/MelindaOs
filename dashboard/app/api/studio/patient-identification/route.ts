@@ -3,7 +3,7 @@ import { apiBoundary, DirectorApiError } from "@/lib/director/director-api";
 import { studioActor } from "@/lib/studio/api";
 import { assemblePackage } from "@/lib/studio/assemble-package";
 import { loadRequirementRegister } from "@/lib/starkes/requirements";
-import { loadStudioSourceSnapshot } from "@/lib/studio/source-snapshot";
+import { directorName, loadStudioSourceSnapshot } from "@/lib/studio/source-snapshot";
 import { buildStructuredStudioPdf } from "@/lib/pdf/build-studio-structured";
 import { guard } from "@/lib/access/guard";
 
@@ -37,7 +37,7 @@ export const POST = guard(async (request: Request) => {
 
     const binder = await PDFDocument.create();
     for (const doc of pkg.documents) {
-      const pdf = await PDFDocument.load(await buildStructuredStudioPdf(doc, "manual-signature"));
+      const pdf = await PDFDocument.load(await buildStructuredStudioPdf(doc, "manual-signature", directorName(source) ?? undefined));
       for (const page of await binder.copyPages(pdf, pdf.getPageIndices())) binder.addPage(page);
     }
     return new Response(Buffer.from(await binder.save()), { headers: {

@@ -6,7 +6,8 @@ import type { SourceRef } from "./contracts";
 export type InstitutionFact = { key: string; value: string; sourceIds: string[]; status: "verified" | "conflict" | "missing"; effectiveFrom: string | null; effectiveUntil: string | null; usage: "static" | "historical" | "requires_current_evidence" };
 export type SourceSnapshot = { hash: string; sources: SourceRef[]; facts: InstitutionFact[] };
 const digest = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-const allowedRoots = new Set(["00_INDEX", "01_HOSPITAL", "06_CLINICAL_SAFETY", "07_LEGAL_REGULATORY", "11_MACHINE_READABLE"]);
+/** 12_GOVERNANCE holds the Director's recorded decisions (knowledge/12_GOVERNANCE/knowledge/keputusan-direktur-*.md). */
+const allowedRoots = new Set(["00_INDEX", "01_HOSPITAL", "06_CLINICAL_SAFETY", "07_LEGAL_REGULATORY", "11_MACHINE_READABLE", "12_GOVERNANCE"]);
 
 /** A source locator is an exact heading; only that heading's section is used for fact validation. */
 function sectionAt(content: string, locator: string): string | null {
@@ -36,7 +37,13 @@ export async function buildStudioSourceSnapshot(root: string, asOf: string): Pro
   const sections = new Map<string, string>();
   const sources: SourceRef[] = [];
   for (const entry of definitions) {
-    const bytes = await readFile(await sourcePath(rootReal, entry.path));
+    const target = await sourcePath(rootReal, entry.path).catch((error: NodeJS.ErrnoException) => {
+      // Private hospital files are absent from public checkouts and CI: the source stays unresolved and blocks finalization.
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (!target) { sources.push({ ...entry, sha256: "", status: "unresolved" }); continue; }
+    const bytes = await readFile(target);
     const text = sectionAt(bytes.toString("utf8"), entry.locator);
     const unresolved = !text || /\[\s*(?:ISI|CEK)\b|\bdraf(?:t)?\b|belum disahkan|belum diangkat/i.test(text);
     sources.push({ ...entry, sha256: digest(bytes), status: unresolved ? "unresolved" : entry.status });
@@ -53,6 +60,11 @@ export async function buildStudioSourceSnapshot(root: string, asOf: string): Pro
   }
   const payload = { sources, facts };
   return { hash: digest(JSON.stringify(payload)), ...payload };
+}
+
+/** The Director's name as verified in the snapshot; null while the fact is missing or in conflict. */
+export function directorName(snapshot: SourceSnapshot): string | null {
+  return snapshot.facts.find((f) => f.key === "director.name" && f.status === "verified")?.value ?? null;
 }
 
 export async function loadStudioSourceSnapshot(): Promise<SourceSnapshot> {

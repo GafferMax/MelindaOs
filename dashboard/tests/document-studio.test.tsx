@@ -46,7 +46,7 @@ describe("Melinda Studio - Document Builder Component", () => {
     expect(html).toContain("7. Prosedur");
     expect(html).toContain("8. Dokumen Terkait");
     expect(html).toContain("9. Riwayat Revisi");
-    expect(html).toContain("dr. Ferdi Andriska, S.H., M.Kn., CMDC");
+    expect(html).toContain("dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.");
   });
 
   it("offers_the_package_and_the_drafting_tool_as_two_tabs_with_the_drafting_tool_first_and_the_package_panel_kept_mounted", () => {

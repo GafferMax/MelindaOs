@@ -26,14 +26,14 @@ export function recapRows(items: Instruction[]): RecapRow[] {
 export const monthTitle = (bulan: string) => `${MONTH_NAMES[Number(bulan.slice(5, 7)) - 1]} ${bulan.slice(0, 4)}`;
 
 export async function buildTaskRecapPdf(bulan: string, items: Instruction[]): Promise<Uint8Array> {
-  const p = new PdfPainter({ marginX: 40, marginTop: 28, marginBottom: 28 });
+  const p = new PdfPainter();
   await p.init();
   p.footerLabel = `Rekap Arahan Direktur ${monthTitle(bulan)}`;
   p.drawHospitalKop();
   p.drawCenteredText(`Rekap Arahan Direktur ${monthTitle(bulan)}`, 12, p.bold);
   p.gap(8);
   const rows = recapRows(items);
-  const widths = [50, 54, 0, 100, 72, 34];
+  const widths = [44, 50, 0, 80, 60, 30];
   widths[2] = p.contentW - widths.reduce((sum, w) => sum + w, 0);
   const head = ["KODE", "TANGGAL", "JUDUL", "PIC", "STATUS", "HARI"];
   const header = () => p.drawTableRow(head.map((text, i) => ({ text, width: widths[i], header: true })), 16);

@@ -2,7 +2,7 @@ import { apiBoundary, DirectorApiError, objectBody, readBoundedJson } from "@/li
 import { studioActor, expectedRevision, packageId, boundedText } from "@/lib/studio/api";
 import { evaluatePackage, packageRevisionHash } from "@/lib/studio/assemble-package";
 import { loadRequirementRegister } from "@/lib/starkes/requirements";
-import { loadStudioSourceSnapshot } from "@/lib/studio/source-snapshot";
+import { directorName, loadStudioSourceSnapshot } from "@/lib/studio/source-snapshot";
 import { studioStore } from "@/lib/studio/store";
 import { documentFilename, exportDocument } from "@/lib/studio/export-document";
 import { guard } from "@/lib/access/guard";
@@ -22,7 +22,7 @@ export const POST = guard(async (request: Request, context: { params: Promise<{ 
     }
     const doc = pkg.documents.find((d) => d.id === docId);
     if (!doc) throw new DirectorApiError(404, "Dokumen tidak ditemukan.");
-    const output = await exportDocument(doc, body.mode as "preview" | "final");
+    const output = await exportDocument(doc, body.mode as "preview" | "final", directorName(source) ?? undefined);
     const pdf = body.format === "pdf";
     return new Response(pdf ? Buffer.from(output.pdf) : output.markdown, { headers: {
       "Content-Type": pdf ? "application/pdf" : "text/markdown; charset=utf-8", "Content-Disposition": `attachment; filename="${documentFilename(doc, pdf ? "pdf" : "markdown")}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",

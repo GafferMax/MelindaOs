@@ -5,8 +5,10 @@ Forbidden:
   the current standard ``1596/2024``;
 - the wrong owner spelling ``PT RSIA Melinda`` (with or without the dot);
 - the non-existent chapter code ``PANDU`` in the STARKES catalog and KB;
-- the Director's former spelling ``Ferdi Iskandar`` in the knowledge library, tools, dashboard source and
-  root documents (official since 2026-11-02: dr. Ferdi Andriska). History files are out of scope.
+- any spelling of ``Ferdi Iskandar`` other than the signatory form the Director set on 2026-12-21,
+  ``dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.``, in the knowledge library, tools, dashboard source and root
+  documents. Before that date the official form was dr. Ferdi Andriska (2026-11-02), which stays valid outside
+  signed documents. History files are out of scope.
 """
 import re
 from pathlib import Path
@@ -23,7 +25,8 @@ REVOKED_STANDARD = re.compile(r"1128/2022")
 CURRENT_STANDARD = re.compile(r"1596/2024")
 WRONG_OWNER = re.compile(r"PT\.?\s+RSIA\s+Melinda", re.IGNORECASE)
 PANDU = re.compile(r"\bPANDU\b")
-WRONG_DIRECTOR = re.compile(r"Ferdi\s+Iskandar")
+# Only the exact signatory form is allowed (keputusan Direktur 2026-12-21).
+WRONG_DIRECTOR = re.compile(r"Ferdi\s+Iskandar(?! S\.H\., M\.Kn\., CMDC\., CLM\.)")
 DIRECTOR_NAME_ROOTS = ("AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "README.md", "LICENSE", "tools", "runtime", "dashboard/lib", "dashboard/components", "dashboard/app", "dashboard/scripts")
 
 
@@ -121,6 +124,6 @@ def director_name_scope() -> list[Path]:
     return sorted(set(files))
 
 
-def test_director_is_spelled_ferdi_andriska():
+def test_director_iskandar_only_in_signatory_form():
     hits = [f"{_rel(path)}:{number}" for path in director_name_scope() for number, line in _lines(path) if WRONG_DIRECTOR.search(line)]
-    assert not hits, "Director must be written 'dr. Ferdi Andriska':\n" + "\n".join(hits)
+    assert not hits, "Write the Director as 'dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.' or 'dr. Ferdi Andriska':\n" + "\n".join(hits)

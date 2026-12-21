@@ -27,7 +27,7 @@ function listItems(value: unknown): string[] {
 }
 
 export async function buildSkPdf(data: StudioSkData): Promise<Uint8Array> {
-  const p = new PdfPainter({ marginX: 50, marginTop: 36, marginBottom: 36 });
+  const p = new PdfPainter();
   await p.init();
 
   const noSk = asText(data.no_sk, "[ISI]/SK-DIR/…/…");

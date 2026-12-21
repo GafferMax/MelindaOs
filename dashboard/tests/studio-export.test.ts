@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { exportDocument, documentFilename } from "@/lib/studio/export-document";
 import { buildStudioMarkdown } from "@/lib/studio/build-markdown";
+import { tanggalNaskah } from "@/lib/pdf/build-studio-structured";
 import { makeDocument } from "./fixtures/studio-package";
 
 describe("Studio structured exports", () => {
@@ -31,7 +32,11 @@ describe("Studio structured exports", () => {
     const result = await exportDocument(doc, "final");
     expect((await PDFDocument.load(result.pdf)).getPageCount()).toBeGreaterThan(2);
     expect(result.markdown).toContain("Pengamatan 139:");
-    expect(result.markdown).toContain("dr. Ferdi Andriska, S.H., M.Kn., CMDC");
+    expect(result.markdown).toContain("dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.");
+  });
+  it("writes_the_issue_date_in_tata_naskah_form", () => {
+    expect(tanggalNaskah("2027-01-04")).toBe("4 Januari 2027");
+    expect(tanggalNaskah("2026-12-21")).toBe("21 Desember 2026");
   });
   it("has_pdf_filename_extension", () => {
     expect(documentFilename(makeDocument({ title: 'SPO / identitas "é"' }), "pdf")).toMatch(/\.pdf$/);

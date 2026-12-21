@@ -11,22 +11,33 @@ import {
   type RGB,
 } from "pdf-lib";
 
-export const PAGE_W = 595.28; // A4
-export const PAGE_H = 841.89;
-/** Official RSIA Melinda document margins (from Surat Pernyataan template). */
-export const MARGIN_X = 42.5;
-export const MARGIN_TOP = 36;
-export const MARGIN_BOTTOM = 36;
-export const CONTENT_W = PAGE_W - MARGIN_X * 2;
+const CM = 72 / 2.54;
+/** MLD-DES-001 rev 00 (Pedoman Tata Naskah, SK 018/SK/RSIA-M/V/2022): F4 21,5 x 33 cm, portrait. */
+export const PAGE_W = 21.5 * CM;
+export const PAGE_H = 33 * CM;
+/** MLD-DES-001 margins: top 3 cm, bottom 3 cm, left 4 cm, right 3 cm. */
+export const MARGIN_LEFT = 4 * CM;
+export const MARGIN_RIGHT = 3 * CM;
+export const MARGIN_TOP = 3 * CM;
+export const MARGIN_BOTTOM = 3 * CM;
+/** Kept for callers that only know the left margin. */
+export const MARGIN_X = MARGIN_LEFT;
+export const CONTENT_W = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT;
+/** MLD-DES-001 body text: Arial Narrow 12 (bundled narrow equivalent), line spacing 1,15. */
+export const BODY_SIZE = 12;
+export const LINE_SPACING = 1.15;
+export const lineHeight = (size: number) => size * LINE_SPACING;
 
-export const SIGNATORY = "dr. Ferdi Andriska, S.H., M.Kn., CMDC";
+/** Official name and titles of the Director, as set by the Director on 21 December 2026. */
+export const SIGNATORY = "dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.";
 export const HOSPITAL_LINE_1 = "RUMAH SAKIT IBU DAN ANAK";
 export const HOSPITAL_NAME = "RSIA MELINDA DHAI";
 export const HOSPITAL_CITY = "Kota Kediri";
-export const HOSPITAL_ADDR = "Jl. Balowerti II No. 59, Balowerti, Kota Kediri, Jawa Timur 64129";
-export const HOSPITAL_CONTACT = "Telp. (0354) 691016 | info.melinda@melinda.co.id";
+/** Postal code and e-mail stay out of the letterhead until confirmed (MLD-DES-001 rev 00, open items). */
+export const HOSPITAL_ADDR = "Jl. Balowerti II No. 59, Balowerti, Kota Kediri, Jawa Timur";
+export const HOSPITAL_CONTACT = "Telp. (0354) 691016 | melinda.co.id";
 
-/** Official palette from RSIA Melinda surat template (Carlito/Calibri #111 / #444). */
+/** Official palette from RSIA Melinda surat template (ink #111 / #444). */
 export const COLORS = {
   ink: rgb(0.067, 0.067, 0.067),
   muted: rgb(0.267, 0.267, 0.267),
@@ -87,10 +98,11 @@ export function drawCentered(
   size: number,
   y: number,
   color: RGB = COLORS.ink,
-  pageWidth = PAGE_W
+  areaWidth = CONTENT_W,
+  areaLeft = MARGIN_LEFT
 ) {
   const width = font.widthOfTextAtSize(value, size);
-  page.drawText(value, { x: (pageWidth - width) / 2, y, size, font, color });
+  page.drawText(value, { x: areaLeft + (areaWidth - width) / 2, y, size, font, color });
 }
 
 function resolveAsset(...parts: string[]): string | null {
@@ -105,7 +117,7 @@ function resolveAsset(...parts: string[]): string | null {
   return null;
 }
 
-/** Multi-page A4 painter shared by Studio and STARKES dossier builders. */
+/** Multi-page F4 painter shared by Studio and STARKES dossier builders (MLD-DES-001). */
 export class PdfPainter {
   doc!: PDFDocument;
   page!: PDFPage;
@@ -116,30 +128,34 @@ export class PdfPainter {
   y = PAGE_H - MARGIN_TOP;
   pageIndex = 0;
   footerLabel = "Dokumen RSIA Melinda DHAI";
+  /** Left margin; every builder draws from here. */
   readonly marginX: number;
+  readonly marginRight: number;
   readonly contentW: number;
   readonly marginTop: number;
   readonly marginBottom: number;
 
-  constructor(opts: { marginX?: number; marginTop?: number; marginBottom?: number } = {}) {
-    this.marginX = opts.marginX ?? MARGIN_X;
-    this.marginTop = opts.marginTop ?? MARGIN_TOP;
-    this.marginBottom = opts.marginBottom ?? MARGIN_BOTTOM;
-    this.contentW = PAGE_W - this.marginX * 2;
+  constructor() {
+    this.marginX = MARGIN_LEFT;
+    this.marginRight = MARGIN_RIGHT;
+    this.marginTop = MARGIN_TOP;
+    this.marginBottom = MARGIN_BOTTOM;
+    this.contentW = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT;
   }
 
   async init(): Promise<void> {
     this.doc = await PDFDocument.create();
     this.doc.registerFontkit(fontkit);
-    const regularPath = resolveAsset("assets", "fonts", "carlito", "Carlito-Regular.ttf");
-    const boldPath = resolveAsset("assets", "fonts", "carlito", "Carlito-Bold.ttf");
-    const italicPath = resolveAsset("assets", "fonts", "carlito", "Carlito-Italic.ttf");
+    const fontPath = (style: string) => resolveAsset("assets", "fonts", "melinda-narrow", `MelindaNarrow-${style}.ttf`);
+    const regularPath = fontPath("Regular");
+    const boldPath = fontPath("Bold");
+    const italicPath = fontPath("Italic");
+    // Ligatures off: pdf-lib drops the "ti"/"fi" ligature glyphs from the text layer ("Patient" became "Pati ent").
+    const embed = (path: string) => this.doc.embedFont(readFileSync(/*turbopackIgnore: true*/ path), { features: { liga: false } });
     if (regularPath && boldPath) {
-      this.font = await this.doc.embedFont(readFileSync(/*turbopackIgnore: true*/ regularPath));
-      this.bold = await this.doc.embedFont(readFileSync(/*turbopackIgnore: true*/ boldPath));
-      this.italic = italicPath
-        ? await this.doc.embedFont(readFileSync(/*turbopackIgnore: true*/ italicPath))
-        : this.font;
+      this.font = await embed(regularPath);
+      this.bold = await embed(boldPath);
+      this.italic = italicPath ? await embed(italicPath) : this.font;
     } else {
       this.font = await this.doc.embedFont(StandardFonts.Helvetica);
       this.bold = await this.doc.embedFont(StandardFonts.HelveticaBold);
@@ -172,7 +188,7 @@ export class PdfPainter {
     pages.forEach((page, index) => {
       page.drawText(this.footerLabel, {
         x: this.marginX,
-        y: 24,
+        y: this.marginBottom / 2,
         size: 8,
         font: this.font,
         color: COLORS.muted,
@@ -180,8 +196,8 @@ export class PdfPainter {
       const right = `Halaman ${index + 1} dari ${pages.length}`;
       const w = this.font.widthOfTextAtSize(right, 8);
       page.drawText(right, {
-        x: PAGE_W - this.marginX - w,
-        y: 24,
+        x: PAGE_W - this.marginRight - w,
+        y: this.marginBottom / 2,
         size: 8,
         font: this.font,
         color: COLORS.muted,
@@ -204,9 +220,9 @@ export class PdfPainter {
   }
 
   drawCenteredText(value: string, size: number, font: PDFFont = this.bold, color: RGB = COLORS.ink) {
-    this.ensureSpace(size + 4);
+    this.ensureSpace(lineHeight(size));
     drawCentered(this.page, font, value, size, this.y, color);
-    this.y -= size + 4;
+    this.y -= lineHeight(size);
   }
 
   drawWrapped(
@@ -219,9 +235,9 @@ export class PdfPainter {
   ) {
     const lines = wrapText(font, value, size, maxWidth);
     for (const line of lines) {
-      this.ensureSpace(size + 3);
+      this.ensureSpace(lineHeight(size));
       this.page.drawText(line, { x, y: this.y, size, font, color });
-      this.y -= size + 3;
+      this.y -= lineHeight(size);
     }
   }
 
@@ -244,7 +260,7 @@ export class PdfPainter {
   drawHospitalKop(_opts: { kicker?: string; accent?: RGB } = {}) {
     const logoW = 42;
     const logoH = 40;
-    const logoX = 57;
+    const logoX = this.marginX;
     const logoY = PAGE_H - 92;
     if (this.logo) {
       this.page.drawImage(this.logo, { x: logoX, y: logoY, width: logoW, height: logoH });
@@ -407,7 +423,7 @@ export class PdfPainter {
       color: COLORS.ink,
     });
     this.y -= 13;
-    this.page.drawText(`Pada tanggal: ${opts.date ?? "[ISI]"}`, {
+    this.page.drawText(`Pada tanggal: ${opts.date ?? "________________"}`, {
       x,
       y: this.y,
       size: 8.5,
