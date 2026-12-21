@@ -3,7 +3,7 @@
 RSIA Melinda DHAI Kediri - Automated SK Direktur Generator
 Mengompilasi Surat Keputusan Direktur berformat hukum resmi:
 Kop resmi, Konsiderans (Menimbang, Mengingat Permenkes 6/2026 & UU 17/2023), Diktum Memutuskan,
-dan Pengesahan oleh Direktur dr. Ferdi Andriska, S.H., M.Kn., CMDC
+dan Pengesahan oleh Direktur dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ PAGE_W, PAGE_H = A4
 LEFT_MARGIN = 18 * mm
 RIGHT_MARGIN = 18 * mm
 CONTENT_W = PAGE_W - LEFT_MARGIN - RIGHT_MARGIN
-SIGNATORY = "dr. Ferdi Andriska, S.H., M.Kn., CMDC"
+SIGNATORY = "dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM."
 
 
 def get_styles() -> dict[str, ParagraphStyle]:

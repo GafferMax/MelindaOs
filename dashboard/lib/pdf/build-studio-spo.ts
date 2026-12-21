@@ -37,7 +37,7 @@ function sectionLines(value: unknown): string[] {
 }
 
 export async function buildSpoPdf(data: StudioSpoData): Promise<Uint8Array> {
-  const p = new PdfPainter({ marginX: 42.5, marginTop: 36, marginBottom: 36 });
+  const p = new PdfPainter();
   await p.init();
 
   const title = asText(data.title, "Dokumen Standar Rumah Sakit");
@@ -114,7 +114,7 @@ export async function buildSpoPdf(data: StudioSpoData): Promise<Uint8Array> {
       nama: SIGNATORY,
     },
   ];
-  const colW = [90, 150, 160, p.contentW - 400];
+  const colW = [70, 105, 120, p.contentW - 295];
   p.drawTableRow(
     [
       { text: "Peran", width: colW[0], header: true },

@@ -7,7 +7,7 @@ import { FORM_PRESETS, SK_PRESETS, SPO_PRESETS } from "@/components/studio/docum
 vi.mock("@/components/studio/studio-package-workspace", () => ({ StudioPackageWorkspace: () => null }));
 vi.mock("@/lib/client-api", () => ({ directorCsrfHeaders: async () => ({ "x-test-csrf": "token" }) }));
 
-const SIGNATORY = "dr. Ferdi Andriska, S.H., M.Kn., CMDC";
+const SIGNATORY = "dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.";
 const spo = SPO_PRESETS[0];
 
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement | HTMLTextAreaElement;

@@ -57,7 +57,7 @@ PAGE_W, PAGE_H = A4
 LEFT = 16 * mm
 RIGHT = 16 * mm
 CONTENT_W = PAGE_W - LEFT - RIGHT
-SIGNATORY = "dr. Ferdi Andriska, S.H., M.Kn., CMDC"
+SIGNATORY = "dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM."
 
 ROOT = REPO_ROOT
 OUT_DIR = ROOT / "knowledge" / "01_HOSPITAL" / "poli_penyakit_dalam"

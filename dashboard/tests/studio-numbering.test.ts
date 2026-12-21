@@ -44,7 +44,10 @@ describe("Studio number register", () => {
     const list = seeds as NumberSeries[];
     expect(new Set(list.map((s) => s.id)).size).toBe(list.length);
     expect(list.filter((s) => s.reconciled).map((s) => s.id)).toEqual(["sk", "spo:KMKP", "f:KMKP"]);
-    expect(list.find((s) => s.id === "sk")).toMatchObject({ sequenceYear: 2027, nextSequence: 1, resetYearly: true });
+    // Mirrors the production register after the Paket Identifikasi Pasien numbers were reserved (2026-12-21).
+    expect(list.find((s) => s.id === "sk")).toMatchObject({ sequenceYear: 2027, nextSequence: 2, resetYearly: true });
+    expect(list.find((s) => s.id === "spo:KMKP")?.nextSequence).toBe(2);
+    expect(list.find((s) => s.id === "f:KMKP")?.nextSequence).toBe(4);
     for (const series of list) expect(series.format).toContain("{seq}");
   });
 });

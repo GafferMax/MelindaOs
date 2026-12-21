@@ -27,7 +27,7 @@ export interface StudioFormData {
 }
 
 export async function buildFormPdf(data: StudioFormData): Promise<Uint8Array> {
-  const p = new PdfPainter({ marginX: 40, marginTop: 28, marginBottom: 28 });
+  const p = new PdfPainter();
   await p.init();
 
   const title = asText(data.title, "Formulir Klinis / Akreditasi");
@@ -128,7 +128,7 @@ export async function buildFormPdf(data: StudioFormData): Promise<Uint8Array> {
   for (const section of sections) {
     const secTitle = asText(section.title, "Checklist Pemeriksaan");
     const rows = Array.isArray(section.rows) ? section.rows : [];
-    const widths = [28, 250, 120, p.contentW - 398];
+    const widths = [24, 190, 90, p.contentW - 304];
 
     p.drawTableRow(
       [

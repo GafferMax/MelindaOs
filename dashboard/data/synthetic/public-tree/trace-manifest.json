@@ -43,29 +43,29 @@
       "./data/formularium/*.xlsx"
     ],
     "/api/starkes/kit": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png",
       "./data/starkes/kits/*.json"
     ],
     "/api/starkes/bundle": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/starkes/bundle-all": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/studio/generate": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/studio/packages/\\[id\\]/export": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png",
       "./data/studio-source-snapshot.json"
     ],
     "/api/studio/patient-identification": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png",
       "./data/studio-source-snapshot.json"
     ],
@@ -76,19 +76,19 @@
       "./data/studio-source-snapshot.json"
     ],
     "/api/director/tasks/recap": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/director/tasks/board": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/director/tasks/archive": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/director/tasks/\\[id\\]/replies": [
-      "./assets/fonts/carlito/*.ttf",
+      "./assets/fonts/melinda-narrow/*.ttf",
       "./public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/director/document-answers": [
@@ -103,66 +103,66 @@
   },
   "requires": {
     "/api/starkes/kit": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png",
       "data/starkes/kits/TKRS.json"
     ],
     "/api/starkes/bundle": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/starkes/bundle-all": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/studio/generate": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/studio/packages/[id]/export": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png",
       "data/studio-source-snapshot.json"
     ],
     "/api/studio/patient-identification": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png",
       "data/studio-source-snapshot.json"
     ],
     "/api/director/tasks/recap": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/director/tasks/board": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/director/tasks/archive": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/director/tasks/[id]/replies": [
-      "assets/fonts/carlito/Carlito-Regular.ttf",
-      "assets/fonts/carlito/Carlito-Bold.ttf",
-      "assets/fonts/carlito/Carlito-Italic.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Regular.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Bold.ttf",
+      "assets/fonts/melinda-narrow/MelindaNarrow-Italic.ttf",
       "public/branding/rsia-melinda-logo-official.png"
     ],
     "/api/studio/packages": [

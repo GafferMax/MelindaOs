@@ -3,7 +3,7 @@
 RSIA Melinda DHAI Kediri - Universal Document Generator (Standardized Hospital Template)
 Mengompilasi dokumen standar rumah sakit (SPO, Pedoman, Panduan, Kerangka Kebijakan)
 mengikuti format baku RSIA Melinda DHAI (Kop Resmi, 9 Bab Baku, Tabel Identitas,
-dan Matriks Pengesahan 3 Pejabat termasuk Direktur dr. Ferdi Andriska).
+dan Matriks Pengesahan 3 Pejabat termasuk Direktur dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.).
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ PAGE_W, PAGE_H = A4
 LEFT_MARGIN = 16 * mm
 RIGHT_MARGIN = 16 * mm
 CONTENT_W = PAGE_W - LEFT_MARGIN - RIGHT_MARGIN
-SIGNATORY = "dr. Ferdi Andriska, S.H., M.Kn., CMDC"
+SIGNATORY = "dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM."
 
 
 def esc(text: str) -> str:
@@ -715,7 +715,7 @@ Instalasi Farmasi, Komite Medik, Poli Penyakit Dalam, keuangan, kasir, dan unit 
 | --- | --- | --- | --- |
 | Disusun oleh | Kepala Instalasi Farmasi [CEK] | [ISI] | [ISI] |
 | Diperiksa oleh | Ketua Komite/Tim Farmasi dan Terapi | [ISI] | [ISI] |
-| Disahkan oleh | Direktur | dr. Ferdi Andriska, S.H., M.Kn., CMDC | [ISI] |
+| Disahkan oleh | Direktur | dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM. | [ISI] |
 """
         blocks = parse_markdown_blocks(default_md)
 

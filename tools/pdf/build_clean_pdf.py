@@ -60,7 +60,7 @@ PAGE_W, PAGE_H = A4
 LEFT = 15 * mm
 RIGHT = 15 * mm
 CONTENT_W = PAGE_W - LEFT - RIGHT
-SIGNATORY = "dr. Ferdi Andriska, S.H., M.Kn., CMDC"
+SIGNATORY = "dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM."
 
 LOGO = repo("knowledge", "01_HOSPITAL", "poli_penyakit_dalam", "logo-rsia.png")
 

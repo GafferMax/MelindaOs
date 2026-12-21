@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildStudioSourceSnapshot, loadStudioSourceSnapshot } from "@/lib/studio/source-snapshot";
+import { buildStudioSourceSnapshot, directorName, loadStudioSourceSnapshot } from "@/lib/studio/source-snapshot";
+import { SIGNATORY } from "@/lib/pdf/pdf-kit";
+import facts from "@/data/studio/facts.json";
+import sources from "@/data/studio/sources.json";
+import catalog from "@/data/studio/package-catalog.json";
 
 const roots: string[] = [];
 async function fixture(body = "# Institution\n\n## Identity\nDirector: Alice\n") {
@@ -59,5 +63,36 @@ describe("Studio source snapshots", () => {
     expect(await loadStudioSourceSnapshot()).toEqual(snapshot);
     expect(snapshot.facts[0].status).toBe("verified");
     expect(snapshot.hash).toMatch(/^[a-f0-9]{64}$/);
+  });
+  it("missing_private_file_stays_unresolved_instead_of_failing_the_build", async () => {
+    const root = await fixture();
+    await writeFile(join(root, "dashboard/data/studio/sources.json"), JSON.stringify([
+      { id: "profile", path: "knowledge/01_HOSPITAL/profile.md", locator: "Identity", reviewedAt: "2026-11-05", status: "verified" },
+      { id: "private", path: "knowledge/06_CLINICAL_SAFETY/absent.md", locator: "BAB III", reviewedAt: "2026-11-05", status: "verified" },
+    ]));
+    await writeFile(join(root, "dashboard/data/studio/facts.json"), JSON.stringify([
+      { key: "director", value: "Alice", sourceIds: ["private"], status: "verified", usage: "static" },
+    ]));
+    const snapshot = await buildStudioSourceSnapshot(root, "2026-11-05");
+    expect(snapshot.sources.find((s) => s.id === "private")).toMatchObject({ status: "unresolved", sha256: "" });
+    expect(snapshot.facts[0].status).toBe("missing");
+  });
+});
+
+describe("Studio source configuration", () => {
+  const root = join(process.cwd(), "..");
+  it("director_name_is_verified_from_the_recorded_decision_and_matches_the_pdf_signatory", async () => {
+    const snapshot = await buildStudioSourceSnapshot(root, "2027-01-02");
+    expect(directorName(snapshot)).toBe(SIGNATORY);
+    expect(SIGNATORY).toBe("dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.");
+    expect(snapshot.sources.find((s) => s.id === "keputusan-direktur-identitas")?.status).toBe("verified");
+  });
+  it("every_package_source_and_required_fact_is_registered", () => {
+    const sourceIds = new Set(sources.map((s) => s.id));
+    const factKeys = new Set(facts.map((f) => f.key));
+    for (const pkg of catalog) {
+      for (const key of pkg.requiredFactKeys) expect(factKeys.has(key), key).toBe(true);
+      for (const doc of pkg.documents) for (const id of doc.sourceIds) expect(sourceIds.has(id), `${doc.id}:${id}`).toBe(true);
+    }
   });
 });

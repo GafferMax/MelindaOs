@@ -6,7 +6,7 @@ import type { FormPreset, SkPreset, SpoPreset } from "./document-studio-presets"
 
 export type DocType = "spo" | "sk" | "form";
 
-export const DIRECTOR_SIGNATORY = "dr. Ferdi Andriska, S.H., M.Kn., CMDC";
+export const DIRECTOR_SIGNATORY = "dr. Ferdi Iskandar S.H., M.Kn., CMDC., CLM.";
 
 export type SpoDraft = Omit<SpoPreset, "name" | "starkesCode">;
 export type FormDraft = Omit<FormPreset, "name">;
