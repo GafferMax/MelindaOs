@@ -40,10 +40,10 @@ describe("Studio number register", () => {
     expect(seriesIdFor(doc("pedoman", "Unit Laboratorium"), codes)).toBeNull();
     expect(() => seriesByDocument([doc("spo", "Unit tanpa kode")], codes)).toThrow("belum memiliki seri");
   });
-  it("seeds_open_only_the_sk_series_and_start_it_in_2027", () => {
+  it("seeds_open_sk_and_the_kmkp_series_only", () => {
     const list = seeds as NumberSeries[];
     expect(new Set(list.map((s) => s.id)).size).toBe(list.length);
-    expect(list.filter((s) => s.reconciled).map((s) => s.id)).toEqual(["sk"]);
+    expect(list.filter((s) => s.reconciled).map((s) => s.id)).toEqual(["sk", "spo:KMKP", "f:KMKP"]);
     expect(list.find((s) => s.id === "sk")).toMatchObject({ sequenceYear: 2027, nextSequence: 1, resetYearly: true });
     for (const series of list) expect(series.format).toContain("{seq}");
   });
