@@ -41,4 +41,5 @@ export const MIGRATION_NAMES: readonly string[] = [
   "202611280001_agent_approvals_audit",
   "202611300001_public_news",
   "202612210001_studio_number_register",
+  "202612220001_studio_number_history",
 ];
