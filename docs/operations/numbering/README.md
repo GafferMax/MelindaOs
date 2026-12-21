@@ -1,6 +1,6 @@
 # Inventaris penomoran dokumen RSIA, 21 Desember 2026 [RSIA]
 
-Dasar aturan di `docs/guides/studio-numbering.md`. Daftar lengkap ada di `inventaris-nomor-melindaos-2026-12-21.csv` pada folder ini. Kolom `status_bukti` membedakan nomor yang tercatat di sumber RS dari nomor pada draf atau keluaran alat. Kolom itu hasil klasifikasi otomatis berdasarkan lokasi berkas, bukan hasil pemeriksaan arsip.
+Dasar aturan di `docs/guides/studio-numbering.md`. Daftar lengkap (`inventaris-nomor-melindaos-2026-12-21.csv`) disimpan di berkas proyek Direktur, bukan di repositori, karena kebijakan repositori melarang ekspor data tabel. Kolom `status_bukti` membedakan nomor yang tercatat di sumber RS dari nomor pada draf atau keluaran alat. Kolom itu hasil klasifikasi otomatis berdasarkan lokasi berkas, bukan hasil pemeriksaan arsip.
 
 ## Temuan inventaris
 
