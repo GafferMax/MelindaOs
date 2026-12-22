@@ -33,3 +33,6 @@ Paket ini menata ulang resource Melinda menjadi domain yang retrieval-friendly t
 - File terpetakan: **227**
 - Canonical ZIP inputs: **8**
 - Duplicate excluded: **Knowledge(1).zip** (duplikat `Knowledge.zip`)
+
+## Pembaruan Indeks Kontrak & Kemitraan (Metadata Publik)
+- **PKS BPJS Kesehatan FKRTL (Periode 2027-01-01 s.d. 2027-12-31):** ditandatangani `2026-12-14` (16 BAB, 18 Lampiran; tenggat pemberitahuan perpanjangan `2027-09-30`). Ringkasan KB tersimpan privat di `knowledge/04_BPJS/referral_and_emergency/kb-manajemen-pks-bpjs-fkrtl-2027.md` dan dokumen sumber tersimpan privat di `knowledge/07_LEGAL_REGULATORY/kredensial/berkas_2026/`. *(Isi kontrak dan PDF asli tidak dipublikasikan di repositori publik.)*
