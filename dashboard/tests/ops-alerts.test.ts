@@ -8,10 +8,11 @@ const origin = "https://synthetic.example";
 const salt = "00112233445566778899aabbccddeeff";
 let instructions: Record<string, unknown>[];
 let latest: Record<string, { report_date: string; received_at?: string } | null>;
+let heartbeats: { producer: string; seenAt: string }[];
 /** Latest synthetic `medify_run_status` per past date; a date that is absent has no status. Defaults to a complete evening pull every day. */
+let runStatuses: Record<string, { slot: "morning" | "evening"; status: "complete" | "failed" } | "unreadable" | null>;
 /** Latest stored SATUSEHAT snapshot date; defaults to today so the other checks are tested alone. */
 let satusehatLatest: string | null;
-let runStatuses: Record<string, { slot: "morning" | "evening"; status: "complete" | "failed" } | "unreadable" | null>;
 
 function runStatusDocument(date: string, slot: "morning" | "evening", status: "complete" | "failed") {
   const at = `${date}T${slot === "morning" ? "00" : "12"}:00:00.000Z`; // 07:00 or 19:00 WIB, same WIB date
@@ -21,7 +22,7 @@ function runStatusDocument(date: string, slot: "morning" | "evening", status: "c
 }
 
 beforeEach(() => {
-  instructions = []; latest = { simrs_snapshot: null }; runStatuses = {}; satusehatLatest = "2026-10-24";
+  instructions = []; latest = { simrs_snapshot: null }; runStatuses = {}; heartbeats = []; satusehatLatest = "2026-10-24";
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-24T03:30:00Z")); // 10:30 WIB
   vi.stubEnv("MELINDAOS_DIRECTOR_STORE", "supabase");
   vi.stubEnv("MELINDAOS_APP_ORIGIN", origin);
@@ -40,6 +41,7 @@ beforeEach(() => {
     }
     if (command === "latest" && args.kind === "satusehat_snapshot") return Response.json({ document: satusehatLatest ? { id: "s", kind: args.kind, producer: "vercel-cron-satusehat", payload_hash: "0".repeat(64), report_date: satusehatLatest, received_at: `${satusehatLatest}T00:00:00Z` } : null });
     if (command === "latest") return Response.json({ document: latest[args.kind] ? { id: "x", kind: args.kind, producer: "biznet-medify", payload_hash: "0".repeat(64), received_at: "2026-10-24T00:00:00Z", ...latest[args.kind] } : null });
+    if (command === "health") return Response.json({ heartbeats });
     return Response.json({ errorCode: "invalid_command" });
   });
 });
@@ -48,6 +50,15 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
 const codes = async () => (await collectOpsAlerts()).alerts.map((alert) => alert.code);
 
 describe("operational alerts", () => {
+  it("flags a global login lock from the last 24 hours only", async () => {
+    latest = { simrs_snapshot: { report_date: "2026-10-24" } };
+    heartbeats = [{ producer: "alert:login-global-locked", seenAt: "2026-10-24T01:15:00Z" }];
+    const report = await collectOpsAlerts();
+    expect(report.alerts.map((alert) => alert.code)).toEqual(["login_locked"]);
+    expect(report.alerts[0].detail).toContain("08:15 WIB");
+    heartbeats = [{ producer: "alert:login-global-locked", seenAt: "2026-10-23T03:00:00Z" }];
+    expect(await codes()).toEqual([]);
+  });
   it("reports no alerts when today's census exists and nothing is overdue", async () => {
     latest = { simrs_snapshot: { report_date: "2026-10-24" } };
     expect(await collectOpsAlerts()).toMatchObject({ date: "2026-10-24", alerts: [], latestSnapshot: "2026-10-24" });
