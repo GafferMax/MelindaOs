@@ -38,7 +38,7 @@ All tables live in the private schema `melinda_private`. The server reaches them
 | Daily documents | `daily_documents` | `melinda_daily_documents` | `202610240001` and later |
 | Daily pipeline and unit reports (the pipeline was removed 2026-11-12; `/laporan-unit` still exchanges its capability link and submits reports through this function) | `daily_source_reports`, `daily_alert_deliveries`, `daily_pipeline_runs` | `melinda_daily_pipeline` | `202611060001` |
 | STARKES | `starkes_ep_scores`, `starkes_evidence` | `melinda_starkes_audit`, `melinda_starkes_evidence` | `202611050001`, `202611070001` |
-| Studio (number register: one row per series, `sk` yearly and `spo:<unit>`/`f:<unit>` per unit, see `docs/guides/studio-numbering.md`) | `studio_packages`, `studio_revisions`, `studio_events`, `studio_number_series`, `studio_number_allocations`, `studio_number_history` | `melinda_studio_documents` | `202611050002`, `202612210001`, `202612220001` |
+| Studio | `studio_packages`, `studio_revisions`, `studio_events`, `studio_number_series`, `studio_number_allocations` | `melinda_studio_documents` | `202611050002` |
 | Tasks and schedule | `schedule_items`, `staff_replies`, `agent_heartbeats` | `melinda_director_tasks` | `202611080001`, `202611090003` |
 | Executive office | `executive_calendar`, `executive_meeting_archive`, `executive_outbox`, `executive_readiness`, `task_archive_receipts`, `executive_recipient_directory` | `melinda_executive_office` | `202611080002`, `202611080003` |
 | Pharmacy orders | `pharmacy_orders`, `pharmacy_order_decisions`, `pharmacy_order_removed` | `melinda_pharmacy_orders` | `202611090001`, `202611090002` |
@@ -48,17 +48,18 @@ All tables live in the private schema `melinda_private`. The server reaches them
 | Accounts and access | `access_users`, `access_sessions`, `access_audit` | `melinda_access` | `202611120001` |
 | Director answers | `director_answers` | `melinda_director_answers` | `202611120002` |
 | Public news for the hospital website (status `draf`, `terbit`, `ditarik`; no API delete; an append-only event log of every write with its text; an operator-only erase for a privacy incident that blanks that text and retires the slug by hash; the website keeps its copy of the page until the first request at least 5 minutes later, so after an erase request `/berita` and the item URL twice, or redeploy the site) | `public_news`, `public_news_events`, `public_news_retired_slugs` | `melinda_public_news`; `erase_public_news` (SQL Editor only) | `202611300001` |
+| Self-service MCP agent tokens (SHA-256 hashes only, `read_only` or `read_write_approval` presets, managed at `/pengguna`) | `mcp_agent_tokens` | `melinda_mcp_tokens` | `202612230001` |
 
 Each table is listed under the migration that creates it. The functions come from the store class. A row groups them by feature. It does not list every column; read the migration for the details.
 
 ### Migrations
 
-- 40 files in `dashboard/supabase/migrations/`, named `YYYYMMDDNNNN_<topic>.sql`.
+- 41 files in `dashboard/supabase/migrations/`, named `YYYYMMDDNNNN_<topic>.sql`.
 - `dashboard/lib/migration-names.ts` lists them. `dashboard/tests/migration-names.test.ts` keeps that list equal to the folder.
 - They are applied by hand in the Supabase SQL Editor. Nothing in the repository applies them to production.
 - Every migration after `202611100003` starts, inside its transaction, with `select melinda_private.record_migration('<version>', '<file name>');`. The ledger records it, and a second paste fails.
 - The home page status card compares the ledger with `MIGRATION_NAMES` and names the migrations not yet applied (`dashboard/lib/ops-alerts.ts`).
-- SQL acceptance tests are in `dashboard/supabase/tests/`, 23 files. CI applies every migration to an empty PostgreSQL 16 and runs them (`dashboard/scripts/db-test.sh`).
+- SQL acceptance tests are in `dashboard/supabase/tests/`, 24 files. CI applies every migration to an empty PostgreSQL 16 and runs them (`dashboard/scripts/db-test.sh`).
 
 ### Storage
 

@@ -2,8 +2,8 @@
 /**
  * Make a new MCP token and its SHA-256 for one MelindaOS agent.
  *
- *   node scripts/mcp-agent-token.mjs evelyn
- *   node scripts/mcp-agent-token.mjs evelyn --out <file outside the repository>
+ *   node scripts/mcp-agent-token.mjs agent
+ *   node scripts/mcp-agent-token.mjs agent --out <file outside the repository>
  *
  * Run this on your own machine. Without --out the raw token is printed once to stdout. With --out it is written to
  * that file (never overwritten; on Windows it takes the folder's permissions) and is not printed, so it stays out of a terminal log or an agent
@@ -16,7 +16,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 
-const AGENTS = ["katt", "claude-duet", "company-docs", "alice", "evelyn"];
+const AGENTS = ["agent"];
 const ENV = "MELINDAOS_MCP_AGENT_TOKENS";
 
 const [agentId, flag, outFile, ...rest] = process.argv.slice(2);

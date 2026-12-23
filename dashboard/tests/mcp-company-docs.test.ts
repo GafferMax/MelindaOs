@@ -35,22 +35,22 @@ function store() {
   return { config, requests };
 }
 
-const token = (config: McpAuthContext["config"]): McpAuthContext => ({ agentId: "company-docs", mode: "agent_token", credential: "company-docs", config });
+const token = (config: McpAuthContext["config"]): McpAuthContext => ({ agentId: "agent", mode: "agent_token", credential: "agent", config });
 const proposal = { path: OPS.path, bagian: "Jam layanan", teks_usulan: "Layanan buka pukul 07.00 sampai 21.00 WIB.", alasan: "Jam layanan berubah sejak Desember.", request_id: "docs-edit-0001" };
 
-describe("company-docs agent", () => {
-  it("may search, read and propose, and nothing else", () => {
+describe("agent document proposals", () => {
+  it("allows agent to search, read and propose, and keeps claude-oauth read-only", () => {
     for (const tool of ["agent_overview", "daftar_dokumen", "cari_dokumen", "baca_dokumen", "usulkan_edit_dokumen"] as const) {
-      expect(agentMayUse("company-docs", tool)).toBe(true);
+      expect(agentMayUse("agent", tool)).toBe(true);
     }
-    const others = MCP_CANONICAL_TOOLS.filter((tool) => !["agent_overview", "daftar_dokumen", "cari_dokumen", "baca_dokumen", "usulkan_edit_dokumen"].includes(tool));
-    for (const tool of others) expect(agentMayUse("company-docs", tool)).toBe(false);
+    expect(MCP_CANONICAL_TOOLS.filter((tool) => agentMayUse("agent", tool))).toHaveLength(18);
+    expect(agentMayUse("claude-oauth", "usulkan_edit_dokumen")).toBe(false);
   });
 
   it("lists the proposal tool as a write that needs a Director approval", () => {
     expect(MCP_TOOLS.map((tool) => tool.name)).toContain("usulkan_edit_dokumen");
     expect(CONSEQUENTIAL_TOOLS.has("usulkan_edit_dokumen")).toBe(true);
-    expect(agentMayUse("claude-duet", "usulkan_edit_dokumen")).toBe(false);
+    expect(agentMayUse("claude-oauth", "usulkan_edit_dokumen")).toBe(false);
   });
 });
 
@@ -60,7 +60,7 @@ describe("usulkan_edit_dokumen", () => {
     const result = await executeMcpTool("usulkan_edit_dokumen", proposal, token(config));
     expect(result).toMatchObject({ status: "approval_required" });
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ requester: "company-docs", tool: "usulkan_edit_dokumen", resource: `dokumen:${OPS.path}`, args: { teks_usulan: proposal.teks_usulan, bagian: "Jam layanan" } });
+    expect(requests[0]).toMatchObject({ requester: "agent", tool: "usulkan_edit_dokumen", resource: `dokumen:${OPS.path}`, args: { teks_usulan: proposal.teks_usulan, bagian: "Jam layanan" } });
     expect(String(requests[0].summary)).toContain("Jam layanan berubah");
   });
 

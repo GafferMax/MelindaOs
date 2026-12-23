@@ -74,9 +74,9 @@ describe("clinical MCP read tools", () => {
     expect(result).toMatchObject({ status: "tidak_tersedia" });
   });
 
-  it.each(["director-legacy", "katt", "evelyn", "claude-duet", "alice"] as const)("refuses %s before reading anything", async (agentId) => {
+  it.each(["agent", "claude-oauth"] as const)("refuses %s before reading anything", async (agentId) => {
     const { ctx, calls, audits } = context({ rows: [handoverRow] });
-    const mode = agentId === "director-legacy" ? "master_token" : "agent_token";
+    const mode = "agent_token";
     for (const tool of ["baca_handover", "baca_roster", "baca_insiden"]) {
       await expect(executeMcpTool(tool, {}, { ...ctx, agentId, mode }, NOW)).rejects.toThrow(/Akses ditolak/);
     }

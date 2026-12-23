@@ -145,9 +145,6 @@ describe("MCP OAuth for the claude.ai connector", () => {
     vi.stubEnv("MELINDAOS_SUPABASE_SECRET_KEY", "sb_secret_synthetic");
     vi.stubEnv("MELINDAOS_REVIEWER_ID", "director-mcp");
     vi.stubEnv("MELINDAOS_REVIEWER_PASSCODE_HASH", passcodeHash());
-    vi.stubEnv("MELINDAOS_MCP_TOKEN", "");
-    vi.stubEnv("MELINDAOS_MCP_TOKEN_HASH", "");
-    vi.stubEnv("MELINDAOS_MCP_TOKEN_HASHES", "");
     vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", "");
     vi.stubEnv("MELINDAOS_MCP_OAUTH_SECRET", OAUTH_SECRET);
     vi.spyOn(console, "info").mockImplementation(() => undefined);
@@ -231,9 +228,10 @@ describe("MCP OAuth for the claude.ai connector", () => {
     expect(tokens).toMatchObject({ token_type: "Bearer", expires_in: 3600, scope: "mcp:read" });
 
     const ready = await (await mcpGet(new Request(`${ORIGIN}/api/mcp`, { headers: { Authorization: `Bearer ${tokens.access_token}` } }))).json();
-    expect(ready).toMatchObject({ agentId: "claude-duet", authMode: "agent_token", credential: "claude-oauth" });
+    expect(ready).toMatchObject({ agentId: "claude-oauth", authMode: "agent_token", credential: "claude-oauth" });
     const listed = (await (await mcpPost(rpc("tools/list", tokens.access_token))).json()) as { result: { tools: { name: string }[] } };
     const names = listed.result.tools.map((tool) => tool.name);
+    expect(names).toHaveLength(8);
     expect(names).toContain("cari_dokumen");
     for (const tool of [...CLINICAL_TOOLS, ...CONSEQUENTIAL_TOOLS]) expect(names).not.toContain(tool);
 

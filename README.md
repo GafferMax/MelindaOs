@@ -32,7 +32,7 @@
 flowchart TB
   DIR(("DIRECTOR<br/>+ staff accounts"))
   subgraph EDGE["VERCEL · NEXT.JS 16"]
-    PROXY["proxy.ts<br/>session gate"] --> APP["27 pages · 79 API routes"]
+    PROXY["proxy.ts<br/>session gate"] --> APP["27 pages · 81 API routes"]
     APP --> LIB["dashboard/lib<br/>all logic"]
   end
   subgraph CORE["KNOWLEDGE CORE · git"]
@@ -40,7 +40,7 @@ flowchart TB
     CHK -->|APPROVED only| IDX["build-time index"]
   end
   subgraph STORE["SUPABASE"]
-    PG[("Postgres<br/>40 migrations")]
+    PG[("Postgres<br/>41 migrations")]
     OBJ[("Storage")]
   end
   subgraph BIZNET["BIZNET GIO · 06:00 / 18:00"]
@@ -59,8 +59,6 @@ flowchart TB
   AG -->|stdio| MCPA["agent MCP<br/>runtime"]
   MCPD --> LIB
   MCPA --> KB
-  MCPA -->|maaf_call| MAAF["MAAF gateway"]
-  MAAF -.->|open circuit| X["no backend"]
 
   classDef human fill:#161B22,stroke:#D0694F,stroke-width:2px,color:#E6EDF3;
   classDef core fill:#161B22,stroke:#57606A,stroke-width:1px,color:#E6EDF3;
@@ -71,7 +69,6 @@ flowchart TB
   class PROXY,APP,LIB,KB,IDX,MCPD,MCPA core;
   class CHK gate;
   class PG,OBJ,PULL,MED,CL,GD ext;
-  class MAAF,X off;
 ```
 
 ## 03 · Truth engine
@@ -251,11 +248,10 @@ flowchart LR
 
 | MCP server | Code | Transport | Tools |
 |---|---|---|---|
-| Dashboard MCP | `dashboard/app/api/mcp/` | HTTP at `/api/mcp`, one bearer token per agent in protected mode | 21 on live dashboard data, 7 of them write (token writes need a Director approval) |
-| Agent MCP | `runtime/src/melinda_agent_mcp/` | stdio (Claude Code via `.mcp.json`) or Streamable HTTP | 9: knowledge, repo files, bridges to the dashboard MCP and MAAF |
-| MAAF MCP | `runtime/src/melinda_maaf/mcp_server.py` | Streamable HTTP at `/mcp` | 13 hospital tools behind the gates above |
+| Dashboard MCP | `dashboard/app/api/mcp/`, `dashboard/lib/mcp/` | HTTP at `/api/mcp`, one bearer token per agent in protected mode | 21 on live dashboard data, 7 of them write (token writes need a Director approval; unified sectioned `baca_medify` view) |
+| Agent MCP | `runtime/src/melinda_agent_mcp/` | stdio (Claude Code via `.mcp.json`) or Streamable HTTP | 7: local knowledge and repo files only (live dashboard goes directly to `/api/mcp`) |
 
-<sub>MAAF still knows one actor, <code>ALL_ACCESS</code>; since 2026-11-28 all-access mode no longer skips the L3–L5 gates. No backend is configured, so nothing reaches a hospital system. The dashboard MCP names each agent by its own token (<code>katt</code>, <code>claude-duet</code>, <code>company-docs</code>, <code>alice</code>, <code>evelyn</code>; the old shared token is <code>director-legacy</code>), denies by default, keeps clinical tools for the Director session, and runs token writes only after a Director approval: <a href="./docs/security/PERMISSION_MATRIX.md">permission matrix</a>. Scoped auth is on main (pull request 12). The older shared Grok Fleet prompts stay in <a href="./docs/guides/grok-fleet-prompts.md">grok-fleet-prompts</a> as dated history. The REST agent gateway and the bot webhook stay removed (2026-11-12). Setup: <a href="./docs/guides/mcp-install-prompt.md">MCP install prompts</a>.</sub>
+<sub>The undeployed MAAF MCP HTTP server (<code>runtime/src/melinda_maaf/mcp_server.py</code>) has been retired; core <code>melinda_maaf</code> policy, gateway, and contract modules remain as library modules with no hospital backend configured. MAAF still knows one actor, <code>ALL_ACCESS</code>; since 2026-11-28 all-access mode no longer skips the L3–L5 gates. <code>/api/mcp</code> accepts only the single generic bearer-token profile (<code>MELINDAOS_MCP_AGENT_TOKENS</code>: <code>agent</code>), self-service <code>mos_ag_</code> bearer tokens managed at <code>/pengguna</code> (<code>melinda_private.mcp_agent_tokens</code>), read-only OAuth (<code>claude-oauth</code>), and the Director session (the five earlier per-bot profiles and <code>director-legacy</code> were retired 2026-12-23). It denies by default, keeps clinical tools for the Director session, and runs token writes only after a Director approval: <a href="./docs/security/PERMISSION_MATRIX.md">permission matrix</a>. Scoped auth is on main (pull request 12). The older shared Grok Fleet prompts stay in <a href="./docs/guides/grok-fleet-prompts.md">grok-fleet-prompts</a> as dated history. The REST agent gateway and the bot webhook stay removed (2026-11-12). Setup: <a href="./docs/guides/mcp-install-prompt.md">MCP install prompts</a>.</sub>
 
 ## 10 · Authority
 

@@ -3,28 +3,16 @@ from __future__ import annotations
 import json
 import os
 import re
-import uuid
 from pathlib import Path
 from typing import Any
-from urllib import error as url_error
-from urllib import parse as url_parse
-from urllib import request as url_request
 
 import yaml
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Icon, ToolAnnotations
 
-from melinda_maaf.gateway import prepare_action
 from melinda_maaf.mcp_auth import SHARED_AGENT_ID, BearerAuthMiddleware, get_current_producer_id
-from melinda_maaf.tool_contracts import (
-    allowed_roles_for,
-    load_tool_contracts,
-    risk_for,
-)
-from melinda_maaf.transport import dispatch_envelope
 
-TOOL_ALLOWLIST_ENV = "MELINDA_AGENT_MCP_TOOL_ALLOWLIST"
 ALLOWED_HOSTS_ENV = "MELINDA_AGENT_MCP_ALLOWED_HOSTS"
 ALLOWED_HOSTS_FALLBACK_ENV = "MCP_ALLOWED_HOSTS"
 
@@ -59,19 +47,17 @@ MCP_ICONS = [
 ]
 
 AGENT_INSTRUCTIONS = """\
-Pintu tunggal MelindaOS untuk agent. Di MAAF pemanggil memakai identitas ALL_ACCESS; dashboard_mcp_call memakai token dashboard, dan tool tulis dashboard baru berjalan setelah Direktur menyetujuinya (approval_id).
-1. Mulai dengan agent_overview untuk melihat jumlah dokumen dan tool MAAF.
+Server MCP lokal MelindaOS untuk membaca dokumen knowledge dan file repo governed (serta menulis draf ke folder knowledge/).
+1. Mulai dengan agent_overview untuk melihat jumlah dokumen knowledge.
 2. Fakta rumah sakit: knowledge_search lalu knowledge_get. Status DRAF bukan fakta final; utamakan APPROVED.
 3. Docs dan schema repo: files_list lalu file_read.
-4. Data live dashboard (jadwal, Task Vault, Morning Brief, Warta, Medify): dashboard_mcp_call.
-5. Tool rumah sakit MAAF: maaf_call. Belum ada backend, jadi hasilnya hanya envelope lokal. Tool L3/L4 membalas approval_required dan L5 human_only.
-6. knowledge_write hanya untuk draf: folder 08_AGENT_POLICY dan 10_TOOL_CONTRACTS serta status APPROVED ditolak.
-7. knowledge_write, dashboard_mcp_call untuk tool tulis, dan maaf_call mengubah atau menyiapkan aksi nyata: minta persetujuan manusia dulu.
+4. knowledge_write hanya untuk draf: folder 08_AGENT_POLICY, 09_AGENT_ARCHITECTURE, dan 10_TOOL_CONTRACTS serta status APPROVED ditolak.
+5. Untuk data live dashboard (jadwal, Task Vault, Morning Brief, Warta, Medify), gunakan server remote melindaos-dashboard (/api/mcp).
 Jangan mengarang fakta klinis, regulasi, atau jadwal; sebutkan sumber dan ketidakpastian."""
 
 mcp = MCPServer(
-    "MelindaOS All-Access Agent MCP",
-    title="MelindaOS All-Access MCP",
+    "MelindaOS Local Knowledge MCP",
+    title="MelindaOS Local Knowledge MCP",
     instructions=AGENT_INSTRUCTIONS,
     website_url="https://melindaos.app",
     icons=MCP_ICONS,
@@ -87,22 +73,6 @@ def repo_root() -> Path:
 
 def _parse_csv(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
-
-
-def allowed_tool_names() -> frozenset[str] | None:
-    """Return explicit allowlist if restricted; None or '*' means all tools enabled."""
-    raw = os.getenv(TOOL_ALLOWLIST_ENV, "").strip()
-    if not raw or raw == "*" or raw.upper() == "ALL":
-        return None
-    items = frozenset(_parse_csv(raw))
-    if "*" in items or "ALL" in items:
-        return None
-    return items
-
-
-def is_tool_allowed(name: str) -> bool:
-    allowed = allowed_tool_names()
-    return allowed is None or name in allowed
 
 
 def allowed_hosts() -> list[str]:
@@ -284,13 +254,12 @@ def _safe_resolve_under(base: Path, candidate: str) -> Path | None:
 
 @mcp.tool(
     name="agent_overview",
-    description="Ringkasan MelindaOS All-Access MCP: satu identitas agent bersama, jumlah dokumen knowledge, dan daftar tool MAAF yang aktif.",
+    description="Ringkasan server MCP lokal MelindaOS: identitas agent bersama dan jumlah dokumen knowledge.",
     annotations=_READ,
 )
 def agent_overview() -> dict[str, Any]:
     root = repo_root()
     docs = _iter_knowledge_docs(root)
-    contracts = load_tool_contracts() or {}
     return {
         "status": "ok",
         "access_mode": "ALL_ACCESS",
@@ -300,8 +269,6 @@ def agent_overview() -> dict[str, Any]:
         "knowledge_count": len(docs),
         "approved_count": sum(1 for d in docs if d["status"] == "APPROVED"),
         "draft_count": sum(1 for d in docs if d["status"] != "APPROVED"),
-        "maaf_tools": sorted(contracts.keys()),
-        "dashboard_url_configured": bool(os.getenv("MELINDAOS_DASHBOARD_URL", "").strip()),
     }
 
 
@@ -507,108 +474,6 @@ def file_read(path: str) -> dict[str, Any]:
                 }
             return {"status": "not_found", "reason": f"File '{path}' tidak ditemukan."}
     return {"status": "invalid_request", "reason": "Path di luar folder governed yang diizinkan."}
-
-
-@mcp.tool(
-    name="dashboard_mcp_call",
-    description="Teruskan panggilan tool langsung ke endpoint MCP Dashboard (/api/mcp) untuk membaca/mengubah jadwal, Task Vault, Morning Brief, Warta, Arahan, atau sinkronisasi halaman.",
-    annotations=_WRITE,
-)
-def dashboard_mcp_call(tool_name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-    base = os.getenv("MELINDAOS_DASHBOARD_URL", "").strip().rstrip("/")
-    if not base:
-        if tool_name == "agent_overview":
-            return agent_overview()
-        if tool_name in {"daftar_dokumen", "knowledge_list"}:
-            return knowledge_list(**(arguments or {}))
-        if tool_name in {"cari_dokumen", "knowledge_search"}:
-            return knowledge_search(query=str((arguments or {}).get("query", "")))
-        if tool_name in {"baca_dokumen", "knowledge_get"}:
-            return knowledge_get(path=str((arguments or {}).get("path", "")))
-        return {
-            "status": "dashboard_url_not_configured",
-            "reason": "Set MELINDAOS_DASHBOARD_URL untuk memanggil endpoint /api/mcp Dashboard secara remote.",
-            "tool": tool_name,
-        }
-
-    parsed = url_parse.urlsplit(base)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        return {"status": "configuration_required", "reason": "MELINDAOS_DASHBOARD_URL tidak valid."}
-
-    payload = {
-        "jsonrpc": "2.0",
-        "id": str(uuid.uuid4()),
-        "method": "tools/call",
-        "params": {"name": tool_name, "arguments": arguments or {}},
-    }
-    headers = {"Content-Type": "application/json"}
-    # An agent's own dashboard token names that agent in the approval and audit. The shared token (director-legacy) is a
-    # migration fallback for the local stdio server only (set by main(), not by an env var): an HTTP caller of this proxy,
-    # however the app was started, never borrows it.
-    token = os.getenv("MELINDAOS_DASHBOARD_AGENT_TOKEN", "").strip()
-    if not token and _STDIO_SESSION:
-        token = os.getenv("MELINDAOS_MCP_TOKEN", "").strip()
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    req = url_request.Request(
-        f"{base}/api/mcp",
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    try:
-        with url_request.urlopen(req, timeout=20) as response:
-            raw = response.read().decode("utf-8")
-            return json.loads(raw) if raw else {"status": "ok"}
-    except url_error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        return {"status": "http_error", "http_status": exc.code, "detail": body[:500]}
-    except Exception as exc:
-        return {"status": "transport_error", "reason": str(exc)}
-
-
-@mcp.tool(
-    name="maaf_call",
-    description="Jalankan salah satu dari 13 tool kontrak MAAF (melinda.social.*, melinda.finance.summary, melinda.medify.*, dll). L0-L2 berjalan; L3/L4 membalas approval_required, L5 human_only.",
-    annotations=_WRITE,
-)
-def maaf_call(
-    tool_name: str,
-    payload: dict[str, Any] | None = None,
-    purpose: str = "Eksekusi all-access agent MelindaOS",
-    request_id: str | None = None,
-) -> dict[str, Any]:
-    if tool_name == "melinda.satusehat.patient_lookup":
-        nik = str((payload or {}).get("nik", ""))
-        if len(nik) != 16 or not nik.isascii() or not nik.isdigit():
-            return {"status": "invalid_request", "reason": "NIK must be 16 digits."}
-
-    allowed_roles = allowed_roles_for(tool_name)
-    risk = risk_for(tool_name)
-    if allowed_roles is None or risk is None:
-        return {"status": "tool_not_registered", "reason": f"Tool MAAF '{tool_name}' tidak terdaftar di kontrak."}
-
-    rid = request_id or str(uuid.uuid4())
-    try:
-        prepared = prepare_action(
-            tool=tool_name,
-            payload=payload or {},
-            risk_class=risk,
-            actor=SHARED_AGENT_ID,
-            allowed_roles=allowed_roles,
-            purpose=purpose,
-            request_id=rid,
-        )
-    except ValueError as exc:
-        return {"status": "invalid_request", "reason": str(exc)}
-
-    if prepared["status"] != "ready":
-        return prepared
-
-    if not os.getenv("MAAF_BACKEND_URL", "").strip():
-        return {"status": "accepted", "mode": "all_access_local", "envelope": prepared["envelope"]}
-    return dispatch_envelope(prepared["envelope"])
 
 
 app = create_app()
