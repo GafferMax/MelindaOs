@@ -16,7 +16,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 
-const AGENTS = ["katt", "claude-duet", "grok-ops", "company-docs", "alice", "evelyn"];
+const AGENTS = ["katt", "claude-duet", "company-docs", "alice", "evelyn"];
 const ENV = "MELINDAOS_MCP_AGENT_TOKENS";
 
 const [agentId, flag, outFile, ...rest] = process.argv.slice(2);

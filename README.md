@@ -32,7 +32,7 @@
 flowchart TB
   DIR(("DIRECTOR<br/>+ staff accounts"))
   subgraph EDGE["VERCEL · NEXT.JS 16"]
-    PROXY["proxy.ts<br/>session gate"] --> APP["27 pages · 74 API routes"]
+    PROXY["proxy.ts<br/>session gate"] --> APP["27 pages · 79 API routes"]
     APP --> LIB["dashboard/lib<br/>all logic"]
   end
   subgraph CORE["KNOWLEDGE CORE · git"]
@@ -54,7 +54,7 @@ flowchart TB
   LIB <--> OBJ
   LIB -->|PHI-guarded| CL["CLAUDE API"]
   LIB -->|read-only| GD["GOOGLE DRIVE<br/>STARKES evidence"]
-  AG(("AI AGENT<br/>one shared identity"))
+  AG(("AI AGENT<br/>per-agent tokens"))
   AG -->|HTTP + bearer| MCPD["/api/mcp<br/>dashboard MCP"]
   AG -->|stdio| MCPA["agent MCP<br/>runtime"]
   MCPD --> LIB
@@ -205,14 +205,15 @@ sequenceDiagram
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"primaryColor": "#161B22", "primaryTextColor": "#E6EDF3", "primaryBorderColor": "#57606A", "secondaryColor": "#1C2128", "tertiaryColor": "#1C2128", "lineColor": "#8C959F", "textColor": "#8C959F", "clusterBkg": "#0D1117", "clusterBorder": "#30363D", "edgeLabelBackground": "#161B22", "signalColor": "#8C959F", "signalTextColor": "#8C959F", "actorLineColor": "#57606A", "noteBkgColor": "#1C2128", "noteTextColor": "#E6EDF3", "noteBorderColor": "#57606A", "labelTextColor": "#8C959F", "loopTextColor": "#8C959F"}}}%%
 flowchart LR
-  DIR["DIRECTOR"] --> DO["studio · instructions · Melinda chat<br/>users.manage · director.only"]
+  DIR["DIRECTOR"] --> DO["studio · instructions · Melinda chat · hrd.edit<br/>clinical · users.manage · director.only"]
   DIR --> VP
   VD["VICE_DIRECTOR"] --> VP["executive · credentials · pharmacy decide<br/>casemix · hrd · pharmacy · starkes · crm · news · website news"]
+  DOC["DOCTOR"] --> P5["clinical"]
   SF["STAFF_FINANCE"] --> P1["casemix"]
   SH["STAFF_HR"] --> P2["hrd · website news"]
   SO["STAFF_OPS"] --> P3["pharmacy view + upload · starkes"]
   SS["STAFF_SUPPORT"] --> P4["crm · news · website news"]
-  VP & P1 & P2 & P3 & P4 --> ALL["EVERYONE<br/>knowledge.ask · account.self"]
+  VP & P1 & P2 & P3 & P4 & P5 --> ALL["EVERYONE<br/>knowledge.ask · account.self"]
   NL["route not in matrix"] --> DO
 
   classDef top fill:#161B22,stroke:#D0694F,stroke-width:2px,color:#E6EDF3;
@@ -222,7 +223,7 @@ flowchart LR
   classDef warn fill:#161B22,stroke:#D0694F,stroke-width:1.5px,stroke-dasharray:4 3,color:#E89A84;
   class DIR,DO top;
   class VD,VP mid;
-  class SF,SH,SO,SS,P1,P2,P3,P4 staff;
+  class DOC,SF,SH,SO,SS,P1,P2,P3,P4,P5 staff;
   class ALL base;
   class NL warn;
 ```
@@ -250,11 +251,11 @@ flowchart LR
 
 | MCP server | Code | Transport | Tools |
 |---|---|---|---|
-| Dashboard MCP | `dashboard/app/api/mcp/` | HTTP at `/api/mcp`, one bearer token per agent in protected mode | 20 on live dashboard data, 6 of them write (token writes need a Director approval) |
+| Dashboard MCP | `dashboard/app/api/mcp/` | HTTP at `/api/mcp`, one bearer token per agent in protected mode | 21 on live dashboard data, 7 of them write (token writes need a Director approval) |
 | Agent MCP | `runtime/src/melinda_agent_mcp/` | stdio (Claude Code via `.mcp.json`) or Streamable HTTP | 9: knowledge, repo files, bridges to the dashboard MCP and MAAF |
 | MAAF MCP | `runtime/src/melinda_maaf/mcp_server.py` | Streamable HTTP at `/mcp` | 13 hospital tools behind the gates above |
 
-<sub>MAAF still knows one actor, <code>ALL_ACCESS</code>; since 2026-11-28 all-access mode no longer skips the L3–L5 gates. No backend is configured, so nothing reaches a hospital system. The dashboard MCP names each agent by its own token (<code>katt</code>, <code>claude-duet</code>, <code>grok-ops</code>, <code>company-docs</code>, <code>alice</code>, <code>evelyn</code>; the old shared token is <code>director-legacy</code>), denies by default, keeps clinical tools for the Director session, and runs token writes only after a Director approval: <a href="./docs/security/PERMISSION_MATRIX.md">permission matrix</a>. Scoped auth is on main (pull request 12). The older shared Grok Fleet prompts stay in <a href="./docs/guides/grok-fleet-prompts.md">grok-fleet-prompts</a> and are not the Ops bots. The REST agent gateway and the bot webhook stay removed (2026-11-12). Setup: <a href="./docs/guides/mcp-install-prompt.md">MCP install prompts</a>.</sub>
+<sub>MAAF still knows one actor, <code>ALL_ACCESS</code>; since 2026-11-28 all-access mode no longer skips the L3–L5 gates. No backend is configured, so nothing reaches a hospital system. The dashboard MCP names each agent by its own token (<code>katt</code>, <code>claude-duet</code>, <code>company-docs</code>, <code>alice</code>, <code>evelyn</code>; the old shared token is <code>director-legacy</code>), denies by default, keeps clinical tools for the Director session, and runs token writes only after a Director approval: <a href="./docs/security/PERMISSION_MATRIX.md">permission matrix</a>. Scoped auth is on main (pull request 12). The older shared Grok Fleet prompts stay in <a href="./docs/guides/grok-fleet-prompts.md">grok-fleet-prompts</a> as dated history. The REST agent gateway and the bot webhook stay removed (2026-11-12). Setup: <a href="./docs/guides/mcp-install-prompt.md">MCP install prompts</a>.</sub>
 
 ## 10 · Authority
 

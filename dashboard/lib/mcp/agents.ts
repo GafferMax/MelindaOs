@@ -65,7 +65,7 @@ export const MEDIFY_SECTIONS = [
 export type MedifySection = (typeof MEDIFY_SECTIONS)[number];
 
 /** Agents with their own token. */
-export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "grok-ops", "company-docs", "alice", "evelyn"] as const;
+export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "evelyn"] as const;
 export type ExternalAgentId = (typeof EXTERNAL_AGENT_IDS)[number];
 
 /** director: signed-in Director session; director-legacy: the old shared token; local-file: unprotected local mode. */
@@ -110,8 +110,6 @@ const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
   // Evelyn (Turnstone): the Director's main MelindaOS agent. Every tool a token may hold: all reads, every aggregate
   // Medify section, and every write as an approval request. The clinical tools stay with the Director session.
   evelyn: profile("evelyn", "Evelyn (agent utama MelindaOS, tulis lewat persetujuan)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)), { medifySections: EXEC_MEDIFY }),
-  // Older Grok Fleet (ATLAS, AEGIS, FLOW, …). Not a least-privilege profile.
-  "grok-ops": profile("grok-ops", "Grok Fleet bersama", [...ADMIN_READ, "baca_medify", "ubah_status_tugas", "sinkronkan_halaman"]),
   // Company Docs bot: searches and reads every document a token may see, and proposes edits. A proposal only queues a
   // Director approval; the approved text is applied to the repository by a pull request, never by this server.
   "company-docs": profile("company-docs", "Company Docs (cari dan usulkan edit dokumen)", ["agent_overview", ...KNOWLEDGE_READ, "usulkan_edit_dokumen"], { medifySections: [] }),

@@ -63,7 +63,7 @@ Context:
     MELINDAOS_MCP_TOKEN_HASH). Without a token only a Director login cookie is accepted.
   * Local file mode (MELINDAOS_DIRECTOR_STORE unset): no token needed.
   * The token decides the agent: an agent token from MELINDAOS_MCP_AGENT_TOKENS (katt, claude-duet,
-    grok-ops, company-docs, alice, evelyn). A legacy per-bot or shared token runs as director-legacy.
+    company-docs, alice, evelyn). A legacy per-bot or shared token runs as director-legacy.
     tools/list shows only that agent's tools; see docs/security/PERMISSION_MATRIX.md. A legacy
     token's name (for example `grokbot`, or `shared`) is kept for logs, rate limits and audit rows,
     and keeps one bot's request_id and approvals apart from another's; it grants nothing.
