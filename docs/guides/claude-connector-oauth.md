@@ -6,10 +6,10 @@ Kode ada di `dashboard/lib/mcp/oauth.ts`. Token statis Bearer yang sudah ada (`M
 
 ## Apa yang didapat Claude
 
-- Profil **`claude-duet`**, baca saja: `agent_overview`, `daftar_dokumen`, `cari_dokumen`, `baca_dokumen`, `baca_task_vault`, `baca_morning_brief`, `baca_warta`, `baca_medify`.
+- Profil **`claude-oauth`**, baca saja: `agent_overview`, `daftar_dokumen`, `cari_dokumen`, `baca_dokumen`, `baca_task_vault`, `baca_morning_brief`, `baca_warta`, `baca_medify`.
 - Tidak ada tool tulis dan tidak ada tool klinis (`baca_handover`, `baca_roster`, `baca_insiden`), siapa pun yang menyetujui.
 - Diperlakukan sebagai pemanggil token: dokumen `L5_CLINICAL_ONLY` tidak terlihat.
-- Di log dan audit, kredensialnya bernama `claude-oauth`.
+- Di log dan audit, profil dan kredensialnya bernama `claude-oauth`. Profil `claude-oauth` tidak ada di `EXTERNAL_AGENT_IDS`, sehingga `MELINDAOS_MCP_AGENT_TOKENS` menolaknya.
 
 ## Yang perlu disiapkan di Vercel (sekali)
 

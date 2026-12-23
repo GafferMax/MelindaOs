@@ -54,12 +54,15 @@ export const MEDIFY_SECTIONS = [
 ] as const;
 export type MedifySection = (typeof MEDIFY_SECTIONS)[number];
 
-/** Agents with their own token. */
-export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "evelyn"] as const;
+/** Agents with their own bearer token. */
+export const EXTERNAL_AGENT_IDS = ["agent"] as const;
 export type ExternalAgentId = (typeof EXTERNAL_AGENT_IDS)[number];
 
-/** director: signed-in Director session; local-file: unprotected local mode. */
-export type McpAgentId = ExternalAgentId | "director" | "local-file";
+/**
+ * agent-read: read-only DB-issued token preset; claude-oauth: read-only OAuth connector;
+ * director: signed-in Director session; local-file: unprotected local mode.
+ */
+export type McpAgentId = ExternalAgentId | "agent-read" | "claude-oauth" | "director" | "local-file";
 
 export type McpAgentProfile = {
   readonly id: McpAgentId;
@@ -67,7 +70,6 @@ export type McpAgentProfile = {
   readonly tools: ReadonlySet<McpToolName>;
 };
 
-const ADMIN_READ: McpToolName[] = ["agent_overview", "baca_jadwal", "baca_jadwal_struktural", "baca_task_vault", "baca_tugas", "baca_morning_brief", "baca_warta"];
 const KNOWLEDGE_READ: McpToolName[] = ["daftar_dokumen", "cari_dokumen", "baca_dokumen"];
 const ALL_TOOLS = [...MCP_CANONICAL_TOOLS];
 
@@ -82,17 +84,13 @@ const profile = (
 });
 
 const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
-  katt: profile("katt", "Katt (komunikasi dan routing)", ADMIN_READ),
-  "claude-duet": profile("claude-duet", "Claude Duet (riset dan assurance)", ["agent_overview", ...KNOWLEDGE_READ, "baca_task_vault", "baca_morning_brief", "baca_warta", "baca_medify"]),
-  // Alice: AI Chief of Staff to the Director. Every read except the clinical tools, and every write as an approval request
-  // (each one is in CONSEQUENTIAL_TOOLS). Listed by name, so a tool added later is not granted on its own.
-  alice: profile("alice", "Alice (AI Chief of Staff, tulis lewat persetujuan)", [...ADMIN_READ, ...KNOWLEDGE_READ, "baca_medify", "ubah_status_tugas", "simpan_jadwal", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman", "usulkan_edit_dokumen"]),
-  // Evelyn (Turnstone): the Director's main MelindaOS agent. Every tool a token may hold: all reads, every aggregate
-  // Medify section, and every write as an approval request. The clinical tools stay with the Director session.
-  evelyn: profile("evelyn", "Evelyn (agent utama MelindaOS, tulis lewat persetujuan)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool))),
-  // Company Docs bot: searches and reads every document a token may see, and proposes edits. A proposal only queues a
-  // Director approval; the approved text is applied to the repository by a pull request, never by this server.
-  "company-docs": profile("company-docs", "Company Docs (cari dan usulkan edit dokumen)", ["agent_overview", ...KNOWLEDGE_READ, "usulkan_edit_dokumen"]),
+  // Generic bearer-token agent: every tool a token may hold (all reads, every aggregate Medify section, and every write
+  // as an approval request in CONSEQUENTIAL_TOOLS). The clinical tools stay with the Director session.
+  agent: profile("agent", "Agent MelindaOS (baca dan tulis lewat persetujuan)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool))),
+  // Read-only DB-issued token profile. Not in EXTERNAL_AGENT_IDS, so MELINDAOS_MCP_AGENT_TOKENS refuses it.
+  "agent-read": profile("agent-read", "Agent MelindaOS (baca saja)", ["agent_overview", ...KNOWLEDGE_READ, "baca_task_vault", "baca_morning_brief", "baca_warta", "baca_medify"]),
+  // Read-only OAuth connector profile for claude.ai. Not in EXTERNAL_AGENT_IDS, so MELINDAOS_MCP_AGENT_TOKENS refuses it.
+  "claude-oauth": profile("claude-oauth", "Konektor OAuth claude.ai (baca saja)", ["agent_overview", ...KNOWLEDGE_READ, "baca_task_vault", "baca_morning_brief", "baca_warta", "baca_medify"]),
   // A proposal is queued only from a token, so the session and local mode do not list it.
   director: profile("director", "Sesi Direktur", ALL_TOOLS.filter((tool) => tool !== "usulkan_edit_dokumen")),
   "local-file": profile("local-file", "Mode lokal tanpa login", ALL_TOOLS.filter((tool) => tool !== "usulkan_edit_dokumen")),

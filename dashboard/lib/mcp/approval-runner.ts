@@ -2,7 +2,7 @@ import { DirectorStoreError } from "../director/director-store";
 import { logError } from "../log";
 import { VAULT_TASKS, type VaultTaskStatus } from "../work-schedule/task-vault";
 import type { McpToolName } from "./agents";
-import type { McpAuthContext } from "./auth";
+import { credentialOf, type McpAuthContext } from "./auth";
 import {
   approvalPayloadHash,
   completeApproval,
@@ -31,7 +31,7 @@ import { UUID_PATTERN, VAULT_STATUS_VALUES } from "./tool-schemas";
 
 /** The name the Director sees on an approval. */
 function requesterLabel(ctx: McpAuthContext): string {
-  return ctx.agentId;
+  return ctx.credentialLabel ? `${ctx.credentialLabel} (${credentialOf(ctx)})` : ctx.agentId;
 }
 
 /** The arguments as reviewed and run: without the approval reference, with format characters removed from strings. */
@@ -180,7 +180,7 @@ async function runApprovedSteps(
   // A proposal is bound to the document's own path, however the agent named it (doc_id, with or without knowledge/).
   if (tool === "usulkan_edit_dokumen") ({ resource, summary } = prepareApproval(tool, { ...args, path: (await proposalDocument(args, ctx)).path }, now));
   bind(requestId, resource);
-  const binding = { requester: ctx.agentId, tool, resource, requestId, payloadHash: approvalPayloadHash(tool, args) };
+  const binding = { requester: credentialOf(ctx), tool, resource, requestId, payloadHash: approvalPayloadHash(tool, args) };
 
   if (args.approval_id === undefined) {
     const reviewed = reviewArgs(args);

@@ -168,7 +168,7 @@ function visibleDocuments(docs: KnowledgeDocument[], ctx: McpAuthContext): Knowl
  * write; the Director session and local file mode may still omit it.
  */
 function requestIdPrefix(ctx: McpAuthContext): string {
-  return `${ctx.agentId}-`;
+  return `${credentialOf(ctx)}-`;
 }
 
 export function requestIdFor(args: Record<string, unknown>, ctx: McpAuthContext): string | null {
@@ -226,6 +226,7 @@ export async function runTool(tool: McpToolName, args: Record<string, unknown>, 
         iconUrl: MCP_LOGO_URL,
         mode: ctx.mode,
         callerAgent: ctx.agentId,
+        ...(ctx.credentialLabel ? { namaToken: ctx.credentialLabel } : {}),
         allowedTools,
         toolCount: allowedTools.length,
         ...(agentMayUse(ctx.agentId, "baca_medify") ? { bagianMedify: MEDIFY_SECTIONS } : {}),

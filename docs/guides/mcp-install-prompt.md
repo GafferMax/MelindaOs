@@ -52,13 +52,14 @@ Context:
 - JSON-RPC 2.0: initialize, notifications/initialized, ping, tools/list, tools/call. GET returns discovery info.
 - Auth (dashboard/lib/mcp/auth.ts):
   * Production, Vercel, or MELINDAOS_DIRECTOR_STORE other than "file": requires
-    `Authorization: Bearer <TOKEN>` matching a named agent token (MELINDAOS_MCP_AGENT_TOKENS)
+    `Authorization: Bearer <TOKEN>` matching the generic `agent` token (MELINDAOS_MCP_AGENT_TOKENS)
     or an OAuth bearer token (claude-oauth). Without a token only a Director login cookie is accepted.
   * Local file mode (MELINDAOS_DIRECTOR_STORE unset): no token needed.
-  * The token decides the agent: an agent token from MELINDAOS_MCP_AGENT_TOKENS (katt, claude-duet,
-    company-docs, alice, evelyn), or OAuth (always claude-duet, credential claude-oauth).
-    tools/list shows only that agent's tools; see docs/security/PERMISSION_MATRIX.md.
-    Legacy shared and per-bot tokens (director-legacy) were retired on 2026-12-23 and return 401.
+  * The token decides the profile: the bearer token from MELINDAOS_MCP_AGENT_TOKENS (`agent`, 18 tools,
+    all non-clinical reads + approval-gated writes), or OAuth (read-only `claude-oauth`, 8 tools).
+    tools/list shows only that profile's tools; see docs/security/PERMISSION_MATRIX.md.
+    The five earlier per-bot profiles and legacy shared tokens (director-legacy) were retired on
+    2026-12-23 and return 401.
   * A token never writes directly. A write tool call needs a request_id; the first call returns
     {status: "approval_required", approval_id}. The Director approves it in /director-review.
     Then repeat the identical call with approval_id added; it runs the reviewed arguments once.
@@ -72,12 +73,12 @@ Context:
     request_id without the Director. If a call says the result could not be recorded, do not call again. At most 20 open requests per agent; approvals expire after 4 hours. A Director cookie POST also needs the same-origin X-CSRF-Token.
 
 Steps:
-1. Ask me to put the token in shell env MELINDAOS_MCP_TOKEN (do not ask me to paste it in chat).
+1. Ask me to put the token in shell env MELINDAOS_MCP_AGENT_TOKEN (do not ask me to paste it in chat).
 2. Register it:
    claude mcp add --transport http melindaos-dashboard <BASE_URL>/api/mcp \
-     --header "Authorization: Bearer ${MELINDAOS_MCP_TOKEN}"
-3. Verify tools/list returns 21 tools, including agent_overview, cari_dokumen, baca_dokumen,
-   baca_jadwal, baca_task_vault, baca_morning_brief, baca_warta, baca_medify, baca_handover, baca_roster, baca_insiden.
+     --header "Authorization: Bearer ${MELINDAOS_MCP_AGENT_TOKEN}"
+3. Verify tools/list returns the 18 tools for `agent` (or 8 read-only tools for `claude-oauth`), including agent_overview, cari_dokumen, baca_dokumen,
+   baca_task_vault, baca_morning_brief, baca_warta, baca_medify (clinical tools baca_handover, baca_roster, baca_insiden stay Director-session-only).
 4. Call agent_overview and report the result.
 
 Rules:
@@ -86,11 +87,11 @@ Rules:
 - Never print the token or save it to a committed file.
 ```
 
-Server side (operator): give each agent its own token in `MELINDAOS_MCP_AGENT_TOKENS` (see `dashboard/.env.example`). Generate a token and its hash with `node dashboard/scripts/mcp-agent-token.mjs <agent-id> --out <file outside the repository>`: the raw token goes to that file and only the hash is printed. Release the code that knows an id before adding it to the variable, and remove an id from the variable before releasing code that no longer knows it: an unknown id refuses every agent token (503). The legacy `director-legacy` profile and its env vars (`MELINDAOS_MCP_TOKEN`, `MELINDAOS_MCP_TOKEN_HASH`, `MELINDAOS_MCP_TOKEN_HASHES`) were retired on 2026-12-23 and are ignored by `/api/mcp` (old tokens return 401; active agent tokens are never locked out with 503). A malformed entry in `MELINDAOS_MCP_AGENT_TOKENS`, or a hash equal to another configured agent token, rejects every agent token with 503, so a typo is visible at once. A Vercel env change applies only after a redeploy.
+Server side (operator): configure the generic `agent` token in `MELINDAOS_MCP_AGENT_TOKENS` (see `dashboard/.env.example`). Generate a token and its hash with `node dashboard/scripts/mcp-agent-token.mjs agent --out <file outside the repository>`: the raw token goes to that file and only the hash is printed. Release the code that knows `agent` before setting it in the variable, and remove any retired id from the variable before releasing code that no longer knows it: an unknown id refuses every agent token (503). The five earlier per-bot profiles and legacy `director-legacy` (env vars `MELINDAOS_MCP_TOKEN`, `MELINDAOS_MCP_TOKEN_HASH`, `MELINDAOS_MCP_TOKEN_HASHES`) were retired on 2026-12-23; the legacy env vars are ignored by `/api/mcp` (old tokens return 401; active agent tokens are never locked out with 503). A malformed entry in `MELINDAOS_MCP_AGENT_TOKENS`, or a hash equal to another configured agent token, rejects every agent token with 503, so a typo is visible at once. A Vercel env change applies only after a redeploy.
 
 Diagnosing a 401: Vercel runtime logs carry `mcp_auth_rejected` with a `reason` (`missing`, `empty`, `format`, `mismatch`) and, for a mismatch, the first 8 hex characters of the presented token's SHA-256 (`fingerprint`). Compare it with the 8-character prefixes of the current hashes to tell a stale token from a wrong one. A successful token call logs `mcp_auth_ok` with the credential name.
 
-Client side (this laptop): Claude Code here is Claude Duet. Its raw token lives only in the Windows user env `MELINDAOS_CLAUDE_DUET_TOKEN`. The committed `.mcp.json` registers `melindaos-dashboard` (HTTP `/api/mcp` with `${MELINDAOS_CLAUDE_DUET_TOKEN:-}`) and `melindaos-agent` (local stdio repo files only, no dashboard token passed to it), so Claude Code opened at the capsule root needs no prompt and is audited as `claude-duet`. Evelyn runs in Turnstone: the token is typed into the custom MCP connector on the computer she lives on (`Settings -> Computers -> <computer> -> Connected apps -> On this device`), server URL `https://melindaos.app/api/mcp`, sent as a bearer token. For an agent on another machine, give it the token through its own env or secret store, never in chat or a file.
+Client side: store the raw `agent` token only in the client's env var `MELINDAOS_MCP_AGENT_TOKEN` or secret store (never in chat or a committed file). The committed `.mcp.json` registers `melindaos-dashboard` (HTTP `/api/mcp` with `${MELINDAOS_MCP_AGENT_TOKEN:-}`) and `melindaos-agent` (local stdio repo files only, no dashboard token passed to it), so Claude Code opened at the capsule root needs no prompt and is audited as `agent`. For claude.ai, Claude Desktop, or mobile, use the read-only `claude-oauth` connector (`docs/guides/claude-connector-oauth.md`). For an agent on another machine, give it the token through its own env or secret store, never in chat or a file.
 
 ## MAAF MCP (retired)
 
@@ -100,7 +101,7 @@ The undeployed `runtime/src/melinda_maaf/mcp_server.py` HTTP server has been ret
 
 - **Tokenless mode is local-only.** The dashboard accepts tokenless calls in file mode, and the Python agent server accepts a tokenless call only from a loopback TCP peer and only while no extra host is allowed (setting `MELINDA_AGENT_MCP_ALLOWED_HOSTS` or `MCP_ALLOWED_HOSTS` makes a bearer token mandatory). A reverse proxy on the same machine counts as loopback, so configure a token before putting one in front. Never expose either to a network without a token.
 - **Store the hash, not the raw token**, on servers (`MELINDAOS_MCP_AGENT_TOKENS`).
-- **One token per agent.** A shared token cannot be revoked for one bot without breaking the rest.
+- **One generic bearer profile + read-only OAuth.** External bearer-token callers share the single generic `agent` profile (`MELINDAOS_MCP_AGENT_TOKENS`) with all writes gated by Director approval; claude.ai uses the read-only `claude-oauth` OAuth connector.
 - **Keep credentials separate**: the inbound MCP token is not the backend credential (`MAAF_GATEWAY_BEARER_FILE`).
 - **Clinical tools**: `baca_handover`, `baca_roster` and `baca_insiden` return patient names and record numbers typed on `/klinis`. Only the signed-in Director session reaches them; every token, including the old shared one, is refused (on branch `feat/melindaos-mcp-scoped-auth`; production still runs the shared identity until it is deployed). Each read writes one row to `melinda_private.clinical_reads`, and the read fails if that row cannot be written.
 - **Patient data**: `satusehat_patient_lookup` takes a NIK. Enable it only via the allowlist for an approved role.

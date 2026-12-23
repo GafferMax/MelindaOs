@@ -305,6 +305,17 @@ describe("permission matrix snapshots", () => {
           "permission": "director.only",
         },
         {
+          "pattern": "/api/director/mcp-tokens",
+          "permission": "director.only",
+        },
+        {
+          "methods": [
+            "POST",
+          ],
+          "pattern": "/api/director/mcp-tokens/[id]/revoke",
+          "permission": "director.only",
+        },
+        {
           "pattern": "/api/director/klinis",
           "permission": "clinical.use",
         },

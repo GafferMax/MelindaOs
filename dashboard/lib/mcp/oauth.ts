@@ -11,7 +11,7 @@ import type { McpAgentId } from "./agents";
  * - Clients register themselves (RFC 7591) as public clients; only Claude's own callback URLs are accepted.
  * - The Director approves on a consent page while signed in with the Director passcode session.
  * - Authorization code with PKCE S256 only; refresh tokens rotate and each one works once.
- * - Every token runs as the read-only `claude-duet` profile, whoever approved it. No write or clinical tool is reachable.
+ * - Every token runs as the read-only `claude-oauth` profile, whoever approved it. No write or clinical tool is reachable.
  *
  * Nothing new is stored: clients, codes and tokens are HMAC-signed with MELINDAOS_MCP_OAUTH_SECRET, and the one-use
  * rule for codes and refresh tokens rides on the existing `rate_limit` store command (a bucket with limit 1).
@@ -19,7 +19,7 @@ import type { McpAgentId } from "./agents";
  * and `/api/mcp` behaves exactly as before.
  */
 
-export const OAUTH_AGENT: McpAgentId = "claude-duet";
+export const OAUTH_AGENT: McpAgentId = "claude-oauth";
 /** The credential name on logs, rate limits and audit rows. Reserved, so no legacy token can claim it. */
 export const OAUTH_CREDENTIAL = "claude-oauth";
 export const OAUTH_SCOPE = "mcp:read";

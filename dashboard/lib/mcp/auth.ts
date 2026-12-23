@@ -10,10 +10,11 @@ import {
 import { logError, logInfo } from "../log";
 import { McpAgentConfigError, parseAgentTokenHashes, type McpAgentId } from "./agents";
 import { isOAuthAccessToken, OAUTH_AGENT, OAUTH_CREDENTIAL, oauthSettings, verifyAccessToken } from "./oauth";
+import { verifyMcpToken } from "./tokens-store";
 
 /**
  * agent_token: an agent's own token (MELINDAOS_MCP_AGENT_TOKENS), or an
- * OAuth access token from `lib/mcp/oauth.ts` (credential `claude-oauth`, always the claude-duet profile).
+ * OAuth access token from `lib/mcp/oauth.ts` (credential `claude-oauth`, always the claude-oauth profile).
  */
 export type McpAuthMode = "file" | "agent_token" | "director_session";
 
@@ -25,6 +26,8 @@ export type McpAuthContext = {
    * "director" or "local". Used for logs, rate limits, and audit rows; never for permissions.
    */
   credential?: string;
+  /** Human-readable label for a self-service DB token (`melinda_mcp_tokens`). */
+  credentialLabel?: string;
   config: DirectorAuthConfiguration | null;
 };
 
@@ -78,7 +81,7 @@ export async function authenticateMcp(request: Request): Promise<McpAuthContext>
     const supplied = authorization.slice(7).trim();
     if (!supplied) rejectAuth("empty", "Token MCP kosong.");
     // An OAuth access token (claude.ai custom connector) is checked on its own, before the static token map, so a
-    // broken static map never locks out the connector. It always runs as the read-only claude-duet profile, as a token
+    // broken static map never locks out the connector. It always runs as the read-only claude-oauth profile, as a token
     // caller: no clinical document, no write without an approval.
     if (isOAuthAccessToken(supplied)) {
       const settings = oauthSettings();
@@ -97,9 +100,19 @@ export async function authenticateMcp(request: Request): Promise<McpAuthContext>
       logInfo("mcp_auth_ok", { credential: agent });
       return { agentId: agent, mode: "agent_token", credential: agent, config: safeAuthConfig() };
     }
-    const configured = agentHashes.size > 0;
+    const config = safeAuthConfig();
+    if (config && supplied.startsWith("mos_ag_")) {
+      const dbToken = await verifyMcpToken(config, suppliedHash);
+      if (dbToken) {
+        const agentId: McpAgentId = dbToken.preset === "read_only" ? "agent-read" : "agent";
+        const credential = `tok-${dbToken.id.slice(0, 8).toLowerCase()}`;
+        logInfo("mcp_auth_ok", { credential, preset: dbToken.preset });
+        return { agentId, mode: "agent_token", credential, credentialLabel: dbToken.label, config };
+      }
+    }
+    const configured = agentHashes.size > 0 || config !== null;
     if (!protectedDirectorMode() && !configured) {
-      return { agentId: "local-file", mode: "file", credential: "local", config: safeAuthConfig() };
+      return { agentId: "local-file", mode: "file", credential: "local", config };
     }
     if (!configured) throw new DirectorApiError(401, "Token MCP belum dikonfigurasi di server.");
     rejectAuth("mismatch", "Token MCP tidak valid.", supplied);

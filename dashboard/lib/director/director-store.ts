@@ -57,7 +57,8 @@ export class SupabaseDirectorStore {
       | "melinda_clinical"
       | "melinda_actions"
       | "melinda_schedule_overrides"
-      | "melinda_agent_gate" = "melinda_director"
+      | "melinda_agent_gate"
+      | "melinda_mcp_tokens" = "melinda_director"
   ): Promise<T> {
     const headers: Record<string, string> = { apikey: this.secret, "Content-Type": "application/json" };
     if (this.secret.startsWith("eyJ")) headers.Authorization = `Bearer ${this.secret}`;

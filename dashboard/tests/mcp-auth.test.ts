@@ -41,19 +41,18 @@ describe("authenticateMcp agent tokens", () => {
 
   it("authenticates configured agent tokens and supports rotation", async () => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
-    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: [hashSecret(AGENT), hashSecret(AGENT_2)], evelyn: hashSecret(OPENBOT) }));
-    expect(await authenticateMcp(request(AGENT))).toMatchObject({ agentId: "katt", mode: "agent_token", credential: "katt" });
-    expect(await authenticateMcp(request(AGENT_2))).toMatchObject({ agentId: "katt", mode: "agent_token", credential: "katt" });
-    expect(await authenticateMcp(request(OPENBOT))).toMatchObject({ agentId: "evelyn", mode: "agent_token", credential: "evelyn" });
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ agent: [hashSecret(AGENT), hashSecret(AGENT_2)] }));
+    expect(await authenticateMcp(request(AGENT))).toMatchObject({ agentId: "agent", mode: "agent_token", credential: "agent" });
+    expect(await authenticateMcp(request(AGENT_2))).toMatchObject({ agentId: "agent", mode: "agent_token", credential: "agent" });
   });
 
   it("defaults credentialOf to agentId when credential is omitted", () => {
-    expect(credentialOf({ agentId: "evelyn", mode: "agent_token", config: null })).toBe("evelyn");
-    expect(credentialOf({ agentId: "claude-duet", mode: "agent_token", credential: "claude-oauth", config: null })).toBe("claude-oauth");
+    expect(credentialOf({ agentId: "agent", mode: "agent_token", config: null })).toBe("agent");
+    expect(credentialOf({ agentId: "claude-oauth", mode: "agent_token", credential: "claude-oauth", config: null })).toBe("claude-oauth");
   });
 
   it("rejects an unknown token with 401 and logs only a short fingerprint, never the token", async () => {
-    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: hashSecret(AGENT) }));
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ agent: hashSecret(AGENT) }));
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const error = await rejection(authenticateMcp(request("stale-token-from-an-old-rotation")));
     expect(error.status).toBe(401);
@@ -65,7 +64,7 @@ describe("authenticateMcp agent tokens", () => {
   });
 
   it("logs the reason when the bearer is empty", async () => {
-    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: hashSecret(AGENT) }));
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ agent: hashSecret(AGENT) }));
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const error = await rejection(authenticateMcp(request("")));
     expect(error.status).toBe(401);
@@ -74,10 +73,11 @@ describe("authenticateMcp agent tokens", () => {
   });
 
   it.each([
-    ["broken JSON", "{katt:"],
+    ["broken JSON", "{agent:"],
     ["an unknown agent id", JSON.stringify({ "director-legacy": hashSecret(AGENT) })],
-    ["a malformed hash", JSON.stringify({ katt: "abc123" })],
-    ["duplicate hashes", JSON.stringify({ katt: hashSecret(AGENT), evelyn: hashSecret(AGENT) })],
+    ["a removed agent id", JSON.stringify({ evelyn: hashSecret(AGENT) })],
+    ["a malformed hash", JSON.stringify({ agent: "abc123" })],
+    ["duplicate hashes", JSON.stringify({ agent: [hashSecret(AGENT), hashSecret(AGENT)] })],
   ])("fails closed with 503 when MELINDAOS_MCP_AGENT_TOKENS holds %s", async (_label, value) => {
     vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", value);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -91,9 +91,9 @@ describe("authenticateMcp agent tokens", () => {
     vi.stubEnv("MELINDAOS_MCP_TOKEN", SHARED);
     vi.stubEnv("MELINDAOS_MCP_TOKEN_HASH", hashSecret(SHARED));
     vi.stubEnv("MELINDAOS_MCP_TOKEN_HASHES", "bad-entry");
-    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: hashSecret(AGENT) }));
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ agent: hashSecret(AGENT) }));
 
-    expect(await authenticateMcp(request(AGENT))).toMatchObject({ agentId: "katt", mode: "agent_token", credential: "katt" });
+    expect(await authenticateMcp(request(AGENT))).toMatchObject({ agentId: "agent", mode: "agent_token", credential: "agent" });
 
     for (const oldToken of [SHARED, KATT, OPENBOT]) {
       const error = await rejection(authenticateMcp(request(oldToken)));
@@ -106,8 +106,8 @@ describe("authenticateMcp agent tokens", () => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.stubEnv("MELINDAOS_MCP_TOKEN_HASH", hashSecret(AGENT));
     vi.stubEnv("MELINDAOS_MCP_TOKEN_HASHES", `openbot=${hashSecret(AGENT)}`);
-    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: hashSecret(AGENT) }));
-    expect(await authenticateMcp(request(AGENT))).toMatchObject({ agentId: "katt", mode: "agent_token", credential: "katt" });
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ agent: hashSecret(AGENT) }));
+    expect(await authenticateMcp(request(AGENT))).toMatchObject({ agentId: "agent", mode: "agent_token", credential: "agent" });
   });
 
   it("still requires a token in protected mode when nothing is configured", async () => {

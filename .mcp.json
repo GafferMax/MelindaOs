@@ -20,7 +20,7 @@
       "type": "http",
       "url": "https://melindaos.app/api/mcp",
       "headers": {
-        "Authorization": "Bearer ${MELINDAOS_CLAUDE_DUET_TOKEN:-}"
+        "Authorization": "Bearer ${MELINDAOS_MCP_AGENT_TOKEN:-}"
       }
     }
   }

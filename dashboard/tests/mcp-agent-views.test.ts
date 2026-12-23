@@ -86,32 +86,32 @@ describe("Medify section view", () => {
   });
 });
 
-describe("Evelyn's baca_medify", () => {
+describe("agent's baca_medify", () => {
   const audits: Record<string, unknown>[] = [];
   const config = { store: { call: async (_command: string, args: Record<string, unknown>) => { audits.push(args); return {}; } } } as unknown as McpAuthContext["config"];
-  const evelyn: McpAuthContext = { agentId: "evelyn", mode: "agent_token", credential: "evelyn", config };
+  const agent: McpAuthContext = { agentId: "agent", mode: "agent_token", credential: "agent", config };
   const pull = (diagnosis = "Demam") => readMedifySnapshot.mockResolvedValue({ status: "current", snapshot: snapshot(diagnosis), receivedAt: FRESH, checkedAt: FRESH, message: null });
 
   beforeEach(() => { readMedifySnapshot.mockReset(); audits.length = 0; });
 
-  it("returns every aggregate section and writes the audit row under her own id", async () => {
+  it("returns every aggregate section and writes the audit row under its own id", async () => {
     pull();
-    const result = (await executeMcpTool("baca_medify", { date: "2026-12-01" }, evelyn, NOW)) as Record<string, unknown>;
+    const result = (await executeMcpTool("baca_medify", { date: "2026-12-01" }, agent, NOW)) as Record<string, unknown>;
     expect(result.bagian).toEqual([...MEDIFY_SECTIONS]);
     expect(result.keuangan).toMatchObject({ revenueToday: 2000 });
     expect(result.kepegawaian).toMatchObject({ byType: [{ name: "Bidan", count: 20 }] });
     expect(JSON.stringify(result)).not.toContain("dr. Contoh");
-    expect(audits).toEqual([expect.objectContaining({ agentId: "evelyn", tool: "baca_medify", authorization: "allowed", authMode: "agent_token" })]);
+    expect(audits).toEqual([expect.objectContaining({ agentId: "agent", tool: "baca_medify", authorization: "allowed", authMode: "agent_token" })]);
   });
 
   it("refuses the call when a section holds a patient identifier", async () => {
     pull("Ny. Siti Aminah");
-    await expect(executeMcpTool("baca_medify", { date: "2026-12-01" }, evelyn, NOW)).rejects.toThrow(/data pasien/);
+    await expect(executeMcpTool("baca_medify", { date: "2026-12-01" }, agent, NOW)).rejects.toThrow(/data pasien/);
   });
 
-  it("is refused a clinical tool, with the denial audited under her id", async () => {
-    await expect(executeMcpTool("baca_handover", {}, evelyn, NOW)).rejects.toThrow(/Akses ditolak/);
-    expect(audits).toEqual([expect.objectContaining({ agentId: "evelyn", tool: "baca_handover", authorization: "denied" })]);
+  it("is refused a clinical tool, with the denial audited under its id", async () => {
+    await expect(executeMcpTool("baca_handover", {}, agent, NOW)).rejects.toThrow(/Akses ditolak/);
+    expect(audits).toEqual([expect.objectContaining({ agentId: "agent", tool: "baca_handover", authorization: "denied" })]);
   });
 });
 
@@ -123,9 +123,8 @@ describe("Unified sectioned baca_medify view", () => {
   beforeEach(() => { readMedifySnapshot.mockReset(); audits.length = 0; });
 
   it.each([
-    ["claude-duet", "agent_token"],
-    ["alice", "agent_token"],
-    ["evelyn", "agent_token"],
+    ["agent", "agent_token"],
+    ["claude-oauth", "agent_token"],
     ["director", "director_session"],
   ] as const)("returns the unified sectioned view for %s", async (agentId, mode) => {
     pull();
@@ -178,10 +177,10 @@ describe("L5_CLINICAL_ONLY document visibility", () => {
   });
 
   it("hides L5_CLINICAL_ONLY documents from token callers and shows them to the Director session", async () => {
-    const alice: McpAuthContext = { agentId: "alice", mode: "agent_token", credential: "alice", config };
+    const agent: McpAuthContext = { agentId: "agent", mode: "agent_token", credential: "agent", config };
     const director: McpAuthContext = { agentId: "director", mode: "director_session", credential: "director", config };
 
-    const tokenList = (await executeMcpTool("daftar_dokumen", {}, alice, NOW)) as { total: number; documents: { path: string }[] };
+    const tokenList = (await executeMcpTool("daftar_dokumen", {}, agent, NOW)) as { total: number; documents: { path: string }[] };
     expect(tokenList.total).toBe(1);
     expect(tokenList.documents.map((doc) => doc.path)).toEqual(["knowledge/01_HOSPITAL/operasional.md"]);
 
@@ -202,14 +201,14 @@ describe("mcp-agent-token script", () => {
   });
 
   it("prints a token and the matching SHA-256, and refuses an unknown or removed id", () => {
-    const ok = run("evelyn");
+    const ok = run("agent");
     expect(ok.status).toBe(0);
     const token = /^token:\s*(\S+)/m.exec(ok.stdout)?.[1];
     const sha256 = /sha256:\s*([a-f0-9]{64})/.exec(ok.stdout)?.[1];
     expect(token && sha256).toBeTruthy();
     expect(createHash("sha256").update(token ?? "").digest("hex")).toBe(sha256);
     expect(ok.stdout).toContain("MELINDAOS_MCP_AGENT_TOKENS");
-    for (const id of ["director-legacy", "retired-agent", "mel-media-ops"]) {
+    for (const id of ["evelyn", "alice", "katt", "claude-duet", "company-docs", "director-legacy", "retired-agent", "mel-media-ops"]) {
       const bad = run(id);
       expect(bad.status, id).not.toBe(0);
       expect(bad.stdout, id).not.toMatch(/token:/);
@@ -219,17 +218,17 @@ describe("mcp-agent-token script", () => {
   it("with --out writes the token to the file, prints only its hash, and never overwrites", () => {
     const dir = mkdtempSync(join(tmpdir(), "mcp-token-"));
     try {
-      const file = join(dir, "evelyn.token");
-      const ok = run("evelyn", "--out", file);
+      const file = join(dir, "agent.token");
+      const ok = run("agent", "--out", file);
       expect(ok.status).toBe(0);
       const token = readFileSync(file, "utf8").trim();
       expect(ok.stdout).not.toContain(token);
       expect(ok.stdout).not.toMatch(/^token:/m);
       expect(createHash("sha256").update(token).digest("hex")).toBe(/sha256:\s*([a-f0-9]{64})/.exec(ok.stdout)?.[1]);
-      const again = run("evelyn", "--out", file);
+      const again = run("agent", "--out", file);
       expect(again.status).not.toBe(0);
       expect(readFileSync(file, "utf8").trim()).toBe(token);
-      expect(run("evelyn", "--out").status).not.toBe(0);
+      expect(run("agent", "--out").status).not.toBe(0);
       expect(existsSync(join(dir, "undefined"))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
