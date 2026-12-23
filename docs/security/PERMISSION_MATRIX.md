@@ -9,14 +9,13 @@ The claude.ai custom connector signs in with OAuth and always runs as the read-o
 | Id | Reads | Writes (token calls need a Director approval) | Clinical | Medify |
 |---|---|---|---|---|
 | `katt` | admin reads, including `baca_jadwal` | none | no | no |
-| `claude-duet` | overview, knowledge, task vault, morning brief, warta, Medify | none | no | legacy unsectioned view |
+| `claude-duet` | overview, knowledge, task vault, morning brief, warta, Medify | none | no | section view (all aggregate sections) |
 | `company-docs` | overview, knowledge | `usulkan_edit_dokumen` | no | no |
 | `alice` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
 | `evelyn` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
-| `director-legacy` | every non-clinical tool | all of those writes, after approval | no | legacy unsectioned view |
-| `director` | all tools | direct (signed-in session) | yes | legacy unsectioned view |
+| `director` | all tools | direct (signed-in session) | yes | section view (all aggregate sections) |
 
-`grok-ops` and the ten per-bot Ops identities (`mel-exec-ops` through `mel-media-ops`) were removed; a token map that still names any of them refuses every agent token (503).
+`director-legacy`, `grok-ops`, and the ten per-bot Ops identities (`mel-exec-ops` through `mel-media-ops`) were removed; legacy token variables are ignored (old tokens return 401), and an agent token map that names a removed agent id refuses every agent token (503).
 
 ## Rules
 
@@ -24,7 +23,7 @@ The claude.ai custom connector signs in with OAuth and always runs as the read-o
 - A token never writes directly. A write tool call queues a Director approval and runs once after it is approved.
 - Knowledge tools hide `L5_CLINICAL_ONLY` documents from every token.
 - `baca_medify` returns aggregate counts only. Named DPJP rows are not sent. The PHI guard runs on the section view before it is returned, and a patient identifier fails the call.
-- The legacy Medify view is the smaller pre-section payload (bed census, today's visits, last inpatient day and month, registered-patient total). The section view adds finance, pharmacy, staff, payer, SATUSEHAT and diagnostics aggregates.
+- Every profile with `baca_medify` receives the unified sectioned aggregate view (bed census, today's visits, last inpatient day and month, registered-patient total, plus finance, pharmacy, staff, payer, SATUSEHAT and diagnostics aggregates). There is no legacy unsectioned view.
 - A pull older than 24 hours is still returned, with `segar: false` and the note `Data lebih dari 24 jam: tidak segar.`
 - Every tool call is audit-logged under the caller's own agent id, including denials. The row names the agent, tool, and outcome, not the arguments.
 
@@ -38,7 +37,7 @@ node dashboard/scripts/mcp-agent-token.mjs evelyn --out <file outside the reposi
 
 With `--out` the raw token is written to that file and only the SHA-256 hex is printed; without it the raw token is printed once. Put the raw token only in the agent platform. Do not commit it, and do not paste it into chat or a prompt. A hash reused across agents refuses every token.
 
-`MELINDAOS_MCP_TOKEN_HASHES` maps legacy names to `director-legacy`. A missing, unknown or empty bearer is 401.
+A missing, unknown or empty bearer is 401.
 
 ## Not in this matrix
 

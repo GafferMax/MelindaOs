@@ -13,9 +13,7 @@
       ],
       "env": {
         "PYTHONPATH": "runtime/src",
-        "MELINDA_AGENT_MCP_TRANSPORT": "stdio",
-        "MELINDAOS_DASHBOARD_URL": "https://melindaos.app",
-        "MELINDAOS_DASHBOARD_AGENT_TOKEN": "${MELINDAOS_CLAUDE_DUET_TOKEN:-}"
+        "MELINDA_AGENT_MCP_TRANSPORT": "stdio"
       }
     },
     "melindaos-dashboard": {

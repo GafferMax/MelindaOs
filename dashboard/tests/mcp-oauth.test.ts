@@ -145,9 +145,6 @@ describe("MCP OAuth for the claude.ai connector", () => {
     vi.stubEnv("MELINDAOS_SUPABASE_SECRET_KEY", "sb_secret_synthetic");
     vi.stubEnv("MELINDAOS_REVIEWER_ID", "director-mcp");
     vi.stubEnv("MELINDAOS_REVIEWER_PASSCODE_HASH", passcodeHash());
-    vi.stubEnv("MELINDAOS_MCP_TOKEN", "");
-    vi.stubEnv("MELINDAOS_MCP_TOKEN_HASH", "");
-    vi.stubEnv("MELINDAOS_MCP_TOKEN_HASHES", "");
     vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", "");
     vi.stubEnv("MELINDAOS_MCP_OAUTH_SECRET", OAUTH_SECRET);
     vi.spyOn(console, "info").mockImplementation(() => undefined);

@@ -166,7 +166,7 @@ beforeEach(() => {
 describe("approval-gated MCP writes", () => {
   it("requires a request id from every token on a write", async () => {
     const { config } = gateStore();
-    for (const ctx of [{ agentId: "evelyn", mode: "agent_token" }, { agentId: "director-legacy", mode: "master_token" }] as const) {
+    for (const ctx of [{ agentId: "evelyn", mode: "agent_token" }, { agentId: "alice", mode: "agent_token" }] as const) {
       await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan" }, { ...ctx, config }, now)).rejects.toThrow(/request_id/);
     }
     await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", request_id: "short" }, { agentId: "evelyn", mode: "agent_token", config }, now)).rejects.toThrow(/request_id/);
@@ -229,7 +229,7 @@ describe("approval-gated MCP writes", () => {
 
   it("does not run a rejected approval", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "director-legacy", mode: "master_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     const args = { itemTitle: "Tindak lanjut sintetis", action: "assign", pic: ["Staf"], request_id: "arahan-req-0001" };
     const { approval_id } = (await executeMcpTool("buat_arahan", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "rejected");
@@ -482,13 +482,13 @@ describe("approval-gated MCP writes", () => {
     ["a patient identifier", "ubah_status_tugas", { task_id: taskId, status: "berjalan", catatan: "Ny. Sintetis RM 123456" }],
   ])("queues no approval for %s", async (_label, tool, args) => {
     const store = gateStore();
-    await expect(executeMcpTool(tool, { ...args, request_id: "atlas-invalid-01" }, { agentId: "director-legacy", mode: "master_token", config: store.config }, now)).rejects.toThrow();
+    await expect(executeMcpTool(tool, { ...args, request_id: "atlas-invalid-01" }, { agentId: "evelyn", mode: "agent_token", config: store.config }, now)).rejects.toThrow();
     expect(store.approvals.size).toBe(0);
   });
 
   it("shows the Director what will change, without the patient guard being skipped", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "director-legacy", mode: "master_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     await executeMcpTool("buat_arahan", { itemTitle: "Rapat mutu bulanan", action: "assign", request_id: "legacy-arahan-01" }, ctx, now);
     await executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "selesai", request_id: "legacy-status-01" }, ctx, now);
     const summaries = [...store.approvals.values()].map((a) => a.summary);
@@ -497,39 +497,33 @@ describe("approval-gated MCP writes", () => {
     expect(summaries[1]).toContain("selesai");
   });
 
-  it("gives a legacy context without a credential the shared token's request id prefix", async () => {
+  it("scopes each agent's request id by its agentId", async () => {
     const store = gateStore();
-    const noCredential: McpAuthContext = { agentId: "director-legacy", mode: "master_token", config: store.config };
-    await executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", request_id: "no-cred-req-01" }, noCredential, now);
-    expect([...store.approvals.values()].map((a) => a.requestId)).toEqual(["director-legacy-no-cred-req-01"]);
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
+    await executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", request_id: "no-cred-req-01" }, ctx, now);
+    expect([...store.approvals.values()].map((a) => a.requestId)).toEqual(["evelyn-no-cred-req-01"]);
   });
 
-  it("keeps two legacy bot tokens apart: the same request id is two approvals, and one bot cannot run the other's", async () => {
+  it("keeps two agents apart: the same request id is two approvals, and one agent cannot run the other's", async () => {
     const store = gateStore();
-    const katt: McpAuthContext = { agentId: "director-legacy", mode: "master_token", credential: "katt", config: store.config };
-    const openbot: McpAuthContext = { agentId: "director-legacy", mode: "master_token", credential: "openbot", config: store.config };
-    const shared: McpAuthContext = { agentId: "director-legacy", mode: "master_token", credential: "shared", config: store.config };
-    const args = { task_id: taskId, status: "berjalan", request_id: "bot-same-req-01" };
-    const first = (await executeMcpTool("ubah_status_tugas", args, katt, now)) as Pending;
-    const second = (await executeMcpTool("ubah_status_tugas", args, openbot, now)) as Pending;
-    await executeMcpTool("ubah_status_tugas", args, shared, now);
+    const evelyn: McpAuthContext = { agentId: "evelyn", mode: "agent_token", credential: "evelyn", config: store.config };
+    const alice: McpAuthContext = { agentId: "alice", mode: "agent_token", credential: "alice", config: store.config };
+    const args = { task_id: taskId, status: "berjalan", request_id: "same-req-01" };
+    const first = (await executeMcpTool("ubah_status_tugas", args, evelyn, now)) as Pending;
+    const second = (await executeMcpTool("ubah_status_tugas", args, alice, now)) as Pending;
     expect(first.approval_id).not.toBe(second.approval_id);
     expect([...store.approvals.values()].map((a) => a.requestId).sort()).toEqual([
-      "director-legacy-bot-same-req-01",
-      "director-legacy.katt_bot-same-req-01",
-      "director-legacy.openbot_bot-same-req-01",
+      "alice-same-req-01",
+      "evelyn-same-req-01",
     ]);
-    expect(store.approvals.get(first.approval_id)?.summary).toMatch(/^director-legacy \(bot katt\): /);
-    const sharedApproval = [...store.approvals.values()].find((a) => a.requestId === "director-legacy-bot-same-req-01")!;
-    expect(sharedApproval.summary).toMatch(/^director-legacy \(shared\): /);
+    expect(store.approvals.get(first.approval_id)?.summary).toMatch(/^evelyn: /);
+    expect(store.approvals.get(second.approval_id)?.summary).toMatch(/^alice: /);
     await decideApproval(store.config, first.approval_id, "director:qa", "approved");
-    await decideApproval(store.config, sharedApproval.id, "director:qa", "approved");
-    // Neither another bot nor the shared token can run a bot's approval, and a bot cannot run the shared token's.
-    for (const [caller, id] of [[openbot, first.approval_id], [shared, first.approval_id], [katt, sharedApproval.id]] as const) {
-      await expect(executeMcpTool("ubah_status_tugas", { ...args, approval_id: id }, caller, now)).rejects.toThrow(/tidak cocok|mismatch|tidak sesuai/i);
-    }
+    await decideApproval(store.config, second.approval_id, "director:qa", "approved");
+    await expect(executeMcpTool("ubah_status_tugas", { ...args, approval_id: first.approval_id }, alice, now)).rejects.toThrow(/tidak cocok|mismatch|tidak sesuai/i);
+    await expect(executeMcpTool("ubah_status_tugas", { ...args, approval_id: second.approval_id }, evelyn, now)).rejects.toThrow(/tidak cocok|mismatch|tidak sesuai/i);
     expect(store.creates()).toBe(0);
-    await executeMcpTool("ubah_status_tugas", { ...args, approval_id: first.approval_id }, katt, now);
+    await executeMcpTool("ubah_status_tugas", { ...args, approval_id: first.approval_id }, evelyn, now);
     expect(store.creates()).toBe(1);
   });
 
@@ -547,7 +541,7 @@ describe("approval-gated MCP writes", () => {
 
   it("refuses a token Morning Brief or Warta without the content the Director must see", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "director-legacy", mode: "master_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     for (const tool of ["terbitkan_morning_brief", "terbitkan_warta"]) {
       await expect(executeMcpTool(tool, { date: "2026-11-16", request_id: `legacy-${tool}` }, ctx, now)).rejects.toThrow(/wajib dikirim lengkap/);
     }
@@ -556,7 +550,7 @@ describe("approval-gated MCP writes", () => {
 
   it("refuses a Task Vault id as an arahan item", async () => {
     const store = gateStore();
-    await expect(executeMcpTool("buat_arahan", { itemTitle: "Selesai", itemId: taskId, request_id: "legacy-vault-01" }, { agentId: "director-legacy", mode: "master_token", config: store.config }, now)).rejects.toThrow(/Task Vault/);
+    await expect(executeMcpTool("buat_arahan", { itemTitle: "Selesai", itemId: taskId, request_id: "legacy-vault-01" }, { agentId: "evelyn", mode: "agent_token", config: store.config }, now)).rejects.toThrow(/Task Vault/);
     expect(store.approvals.size).toBe(0);
   });
 
@@ -633,7 +627,7 @@ describe("approval-gated MCP writes", () => {
 
   it("refuses brief or edition content dated for another day than the approval", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "director-legacy", mode: "master_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     await expect(executeMcpTool("terbitkan_warta", { date: "2026-11-17", edition: { date: "2026-11-16" }, request_id: "atlas-warta-date" }, ctx, now)).rejects.toThrow(/harus sama dengan tanggal 2026-11-17/);
     await expect(executeMcpTool("terbitkan_morning_brief", { date: "2026-11-17", brief: { dateIso: "2026-11-16" }, request_id: "atlas-brief-date" }, ctx, now)).rejects.toThrow(/harus sama dengan tanggal 2026-11-17/);
     expect(store.approvals.size).toBe(0);
@@ -641,7 +635,7 @@ describe("approval-gated MCP writes", () => {
 
   it("refuses an archived Task Vault id and a nested vault tag before any approval", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "director-legacy", mode: "master_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "evelyn", mode: "agent_token", config: store.config };
     await expect(executeMcpTool("buat_arahan", { itemTitle: "Tutup", itemId: COMPLETED_VAULT_TASKS[0].id, request_id: "atlas-hist-0001" }, ctx, now)).rejects.toThrow(/Task Vault/);
     await expect(executeMcpTool("buat_arahan", { itemTitle: "Tutup", itemId: "ARAHAN-QA-02", note: "[STAT[STATUS:x]US:selesai]", request_id: "atlas-nested-01" }, ctx, now)).rejects.toThrow();
     await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", catatan: "[EKS[EKSEKUTIF]EKUTIF]", request_id: "legacy-forge-001" }, ctx, now)).rejects.toThrow(/tag/);

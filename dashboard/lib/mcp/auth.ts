@@ -14,40 +14,26 @@ import { isOAuthAccessToken, OAUTH_AGENT, OAUTH_CREDENTIAL, oauthSettings, verif
 /**
  * agent_token: an agent's own token (MELINDAOS_MCP_AGENT_TOKENS), or an
  * OAuth access token from `lib/mcp/oauth.ts` (credential `claude-oauth`, always the claude-duet profile).
- * master_token: a legacy credential, either the old shared token or a per-bot token from MELINDAOS_MCP_TOKEN_HASHES,
- * all of which run as `director-legacy`.
  */
-export type McpAuthMode = "file" | "master_token" | "agent_token" | "director_session";
+export type McpAuthMode = "file" | "agent_token" | "director_session";
 
 export type McpAuthContext = {
   agentId: McpAgentId;
   mode: McpAuthMode;
   /**
-   * Which credential opened the request: a bot name from MELINDAOS_MCP_TOKEN_HASHES, "shared" for the old shared token,
-   * the agent id for an agent token, "director" or "local". Used for logs, rate limits, audit rows and to keep one bot's
-   * request ids apart from another's; never for permissions. Absent means "shared" for a legacy token, else the agent id.
+   * Which credential opened the request: the agent id for an agent token, `claude-oauth` for OAuth,
+   * "director" or "local". Used for logs, rate limits, and audit rows; never for permissions.
    */
   credential?: string;
   config: DirectorAuthConfiguration | null;
 };
 
-/** The credential name; absent, a legacy token is the old shared one and anything else is named by its agent. */
+/** The credential name; defaults to the agent id when absent. */
 export function credentialOf(ctx: McpAuthContext): string {
-  return ctx.credential ?? (ctx.mode === "master_token" ? "shared" : ctx.agentId);
+  return ctx.credential ?? ctx.agentId;
 }
 
-/** True for a legacy per-bot token, the only credential whose name the operator chooses. */
-export function isBotCredential(ctx: McpAuthContext): boolean {
-  return ctx.mode === "master_token" && credentialOf(ctx) !== "shared";
-}
-
-/** Credential names the server assigns itself. */
-const RESERVED_CREDENTIALS = new Set<string>(["shared", "director", "local", OAUTH_CREDENTIAL]);
-const CREDENTIAL_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/;
-const SHA256_HEX = /^[a-f0-9]{64}$/;
 const CONFIG_INVALID = "Konfigurasi kredensial agent MCP tidak valid.";
-
-type BotHash = { name: string; hash: string };
 
 function equalHex(left: string, right: string): boolean {
   const a = Buffer.from(left, "utf8");
@@ -55,46 +41,10 @@ function equalHex(left: string, right: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function configuredTokenHash(): string | null {
-  const rawHash = process.env.MELINDAOS_MCP_TOKEN_HASH?.trim().toLowerCase() ?? "";
-  if (SHA256_HEX.test(rawHash)) return rawHash;
-  const rawToken = process.env.MELINDAOS_MCP_TOKEN?.trim() ?? "";
-  if (rawToken.length > 0) return hashSecret(rawToken);
-  return null;
-}
-
-/**
- * Per-bot legacy tokens: MELINDAOS_MCP_TOKEN_HASHES holds `name=sha256hex` entries, comma-separated. Any malformed entry
- * makes the whole setting invalid (503), so a typo never silently locks one bot out.
- */
-function botTokenHashes(): BotHash[] {
-  const entries: BotHash[] = [];
-  const names = new Set<string>();
-  const hashes = new Set<string>();
-  for (const part of (process.env.MELINDAOS_MCP_TOKEN_HASHES ?? "").split(",")) {
-    const item = part.trim();
-    if (!item) continue;
-    const separator = item.indexOf("=");
-    const name = separator < 0 ? "" : item.slice(0, separator).trim();
-    const hash = separator < 0 ? "" : item.slice(separator + 1).trim().toLowerCase();
-    if (!CREDENTIAL_NAME.test(name) || RESERVED_CREDENTIALS.has(name) || !SHA256_HEX.test(hash) || names.has(name) || hashes.has(hash)) {
-      logInfo("mcp_auth_config_invalid", { entry: entries.length + 1 });
-      throw new DirectorApiError(503, CONFIG_INVALID);
-    }
-    names.add(name);
-    hashes.add(hash);
-    entries.push({ name, hash });
-  }
-  return entries;
-}
-
-/** Agent token hashes, or a 503 when any map is broken or two credentials share a token: no partial map is used. */
-function agentTokenHashes(legacyHash: string | null, bots: BotHash[]) {
+/** Agent token hashes, or a 503 when MELINDAOS_MCP_AGENT_TOKENS is invalid: no partial map is used. */
+function agentTokenHashes() {
   try {
-    const hashes = parseAgentTokenHashes(process.env.MELINDAOS_MCP_AGENT_TOKENS);
-    if (legacyHash && hashes.has(legacyHash)) throw new McpAgentConfigError("Token agent sama dengan token bersama lama.");
-    if (bots.some((bot) => hashes.has(bot.hash) || bot.hash === legacyHash)) throw new McpAgentConfigError("Token bot sama dengan token lain.");
-    return hashes;
+    return parseAgentTokenHashes(process.env.MELINDAOS_MCP_AGENT_TOKENS);
   } catch (error) {
     if (!(error instanceof McpAgentConfigError)) throw error;
     logError("mcp_agent_tokens_invalid", error);
@@ -127,7 +77,7 @@ export async function authenticateMcp(request: Request): Promise<McpAuthContext>
     }
     const supplied = authorization.slice(7).trim();
     if (!supplied) rejectAuth("empty", "Token MCP kosong.");
-    // An OAuth access token (claude.ai custom connector) is checked on its own, before the static token maps, so a
+    // An OAuth access token (claude.ai custom connector) is checked on its own, before the static token map, so a
     // broken static map never locks out the connector. It always runs as the read-only claude-duet profile, as a token
     // caller: no clinical document, no write without an approval.
     if (isOAuthAccessToken(supplied)) {
@@ -136,31 +86,18 @@ export async function authenticateMcp(request: Request): Promise<McpAuthContext>
       logInfo("mcp_auth_ok", { credential: OAUTH_CREDENTIAL });
       return { agentId: OAUTH_AGENT, mode: "agent_token", credential: OAUTH_CREDENTIAL, config: settings.config };
     }
-    const legacyHash = configuredTokenHash();
-    const bots = botTokenHashes();
-    const agentHashes = agentTokenHashes(legacyHash, bots);
+    const agentHashes = agentTokenHashes();
     const suppliedHash = hashSecret(supplied);
     // Compare against every configured hash so the timing does not tell which one matched.
     let agent: McpAgentId | null = null;
     for (const [hash, agentId] of agentHashes) {
       if (equalHex(suppliedHash, hash)) agent = agentId;
     }
-    let bot: string | null = null;
-    for (const entry of bots) {
-      if (equalHex(suppliedHash, entry.hash)) bot = entry.name;
-    }
-    const shared = legacyHash !== null && equalHex(suppliedHash, legacyHash);
     if (agent) {
       logInfo("mcp_auth_ok", { credential: agent });
       return { agentId: agent, mode: "agent_token", credential: agent, config: safeAuthConfig() };
     }
-    // A per-bot legacy token keeps working, but with the legacy profile: no clinical tools, writes only after an approval.
-    if (bot || shared) {
-      const credential = bot ?? "shared";
-      logInfo("mcp_auth_ok", { credential });
-      return { agentId: "director-legacy", mode: "master_token", credential, config: safeAuthConfig() };
-    }
-    const configured = legacyHash !== null || bots.length > 0 || agentHashes.size > 0;
+    const configured = agentHashes.size > 0;
     if (!protectedDirectorMode() && !configured) {
       return { agentId: "local-file", mode: "file", credential: "local", config: safeAuthConfig() };
     }

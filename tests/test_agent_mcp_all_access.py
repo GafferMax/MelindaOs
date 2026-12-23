@@ -1,5 +1,4 @@
 import asyncio
-import json
 
 from melinda_agent_mcp import server as agent_mcp
 from melinda_maaf.mcp_auth import get_current_producer_id
@@ -32,8 +31,32 @@ def test_agent_overview_reports_one_shared_agent():
     assert overview["access_mode"] == "ALL_ACCESS"
     assert overview["agent"] == "ALL_ACCESS"
     assert "agents" not in overview
-    assert len(overview["maaf_tools"]) == 13
+    assert "maaf_tools" not in overview
+    assert "dashboard_url_configured" not in overview
     assert overview["knowledge_count"] > 0
+
+
+def test_server_exposes_only_local_repo_tools():
+    tool_names = {tool.name for tool in asyncio.run(agent_mcp.mcp.list_tools())}
+    assert tool_names == {
+        "agent_overview",
+        "knowledge_list",
+        "knowledge_search",
+        "knowledge_get",
+        "knowledge_write",
+        "files_list",
+        "file_read",
+    }
+    assert "dashboard_mcp_call" not in tool_names
+    assert "maaf_call" not in tool_names
+
+
+def test_preserved_maaf_modules_import_cleanly():
+    from melinda_maaf.mcp_auth import BearerAuthMiddleware
+    from melinda_maaf.simrs_aggregate import main
+
+    assert callable(main)
+    assert BearerAuthMiddleware is not None
 
 
 def test_knowledge_list_search_and_get_work_without_allowlist():
@@ -110,27 +133,6 @@ def test_files_list_and_read_work_for_governed_docs():
     read_res = agent_mcp.file_read(first)
     assert read_res["status"] == "ok"
     assert first in read_res["path"]
-
-
-def test_maaf_call_runs_low_risk_tools_as_the_shared_agent(monkeypatch):
-    monkeypatch.delenv("MAAF_BACKEND_URL", raising=False)
-    res = agent_mcp.maaf_call("melinda.finance.summary", {"period": "2026-11"})
-    assert res["status"] == "accepted"
-    assert res["mode"] == "all_access_local"
-    assert res["envelope"]["actor"] == "ALL_ACCESS"
-    assert "all_access" not in res["envelope"]
-
-
-def test_maaf_call_keeps_the_human_gates_for_l3_to_l5(monkeypatch):
-    monkeypatch.delenv("MAAF_BACKEND_URL", raising=False)
-    publish = agent_mcp.maaf_call("melinda.social.publish", {"channel": "ig", "text": "Halo"})
-    assert publish["status"] == "approval_required"
-    assert publish["human_required"] is True
-    queue = agent_mcp.maaf_call("melinda.medify.queue_status.read", {})
-    assert queue["status"] == "approval_required"
-    red_flag = agent_mcp.maaf_call("melinda.clinical.red_flag.check", {"text": "demam"})
-    assert red_flag["status"] == "human_only"
-    assert "envelope" not in red_flag
 
 
 def test_all_access_auth_supports_tokenless_local_and_master_token(monkeypatch):
@@ -216,51 +218,6 @@ def test_http_entry_point_serves_the_wrapped_app_on_loopback(monkeypatch):
     assert served["host"] == "127.0.0.1"
     assert served["proxy_headers"] is False
     assert agent_mcp._STDIO_SESSION is False
-
-
-def test_dashboard_proxy_over_http_never_borrows_the_shared_token(monkeypatch):
-    sent = []
-
-    class _Response:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-        def read(self):
-            return b'{"status": "ok"}'
-
-    def fake_urlopen(req, timeout):
-        sent.append(dict(req.header_items()))
-        return _Response()
-
-    monkeypatch.setattr(agent_mcp.url_request, "urlopen", fake_urlopen)
-    monkeypatch.setenv("MELINDAOS_DASHBOARD_URL", "https://dashboard.example.org")
-    monkeypatch.setenv("MELINDAOS_MCP_TOKEN", "shared-secret-for-test")
-    monkeypatch.delenv("MELINDAOS_DASHBOARD_AGENT_TOKEN", raising=False)
-
-    # Served as `uvicorn ...server:app` the transport env var may be unset or say "stdio"; that must not matter.
-    monkeypatch.setattr(agent_mcp, "_STDIO_SESSION", False)
-    monkeypatch.setenv("MELINDA_AGENT_MCP_TRANSPORT", "stdio")
-    agent_mcp.dashboard_mcp_call("baca_task_vault")
-    assert "Authorization" not in sent[-1]
-
-    monkeypatch.setenv("MELINDAOS_DASHBOARD_AGENT_TOKEN", "agent-secret-for-test")
-    agent_mcp.dashboard_mcp_call("baca_task_vault")
-    assert sent[-1]["Authorization"] == "Bearer agent-secret-for-test"
-
-    monkeypatch.delenv("MELINDAOS_DASHBOARD_AGENT_TOKEN")
-    monkeypatch.setattr(agent_mcp, "_STDIO_SESSION", True)
-    agent_mcp.dashboard_mcp_call("baca_task_vault")
-    assert sent[-1]["Authorization"] == "Bearer shared-secret-for-test"
-
-
-def test_dashboard_mcp_call_falls_back_locally_when_url_unset(monkeypatch):
-    monkeypatch.delenv("MELINDAOS_DASHBOARD_URL", raising=False)
-    overview = agent_mcp.dashboard_mcp_call("agent_overview")
-    assert overview["access_mode"] == "ALL_ACCESS"
-    assert json.loads(json.dumps(overview))["status"] == "ok"
 
 
 def _clinical_root(tmp_path):

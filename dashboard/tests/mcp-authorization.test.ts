@@ -4,7 +4,7 @@ import { POST as login } from "@/app/api/director/session/route";
 import { GET, POST } from "@/app/api/mcp/route";
 import { hashSecret } from "@/lib/director/director-auth";
 import { authenticateMcp } from "@/lib/mcp/auth";
-import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, MCP_TOOL_ALIASES, MEDIFY_SECTIONS, agentProfile, McpAgentConfigError, parseAgentTokenHashes, type McpToolName } from "@/lib/mcp/agents";
+import { agentMayUse, canonicalTool, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, agentProfile, McpAgentConfigError, parseAgentTokenHashes, type McpToolName } from "@/lib/mcp/agents";
 import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
@@ -51,7 +51,7 @@ describe("agent permission profiles", () => {
   });
 
   it("know none of the removed ids", () => {
-    const removed = ["retired-agent", "grok-ops", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
+    const removed = ["director-legacy", "retired-agent", "grok-ops", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
     for (const id of removed) {
       expect(agentProfile(id), id).toBeNull();
       expect(EXTERNAL_AGENT_IDS as readonly string[], id).not.toContain(id);
@@ -69,8 +69,6 @@ describe("agent permission profiles", () => {
       expect(agentMayUse("evelyn", tool), tool).toBe(true);
       expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
     }
-    expect(evelyn?.medifySections).toEqual([...MEDIFY_SECTIONS]);
-    expect(evelyn?.knowledgePaths).toBeNull();
   });
 
   it("give Alice every tool except the clinical ones, with each write behind an approval", () => {
@@ -82,17 +80,18 @@ describe("agent permission profiles", () => {
       expect(agentMayUse("alice", tool), tool).toBe(true);
       expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
     }
-    expect(alice?.medifySections).toEqual([...MEDIFY_SECTIONS]);
   });
 
-  it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
-    expect(agentMayUse("evelyn", "schedule_replace")).toBe(true);
-    expect(agentMayUse("katt", "schedule_replace")).toBe(false);
-    expect(agentMayUse("katt", "knowledge_get")).toBe(false);
-    expect(agentMayUse("claude-duet", "knowledge_get")).toBe(true);
+  it("reject legacy aliases and deny unknown names and agents", () => {
+    const removedAliases = ["knowledge_list", "knowledge_search", "knowledge_get", "schedule_get", "schedule_replace"];
+    for (const alias of removedAliases) {
+      expect(canonicalTool(alias), alias).toBeNull();
+      expect(agentMayUse("alice", alias), alias).toBe(false);
+      expect(agentMayUse("evelyn", alias), alias).toBe(false);
+      expect(agentMayUse("claude-duet", alias), alias).toBe(false);
+    }
     expect(agentMayUse("katt", "hapus_semua")).toBe(false);
     expect(agentMayUse("ALL_ACCESS", "agent_overview")).toBe(false);
-    for (const target of Object.values(MCP_TOOL_ALIASES)) expect(MCP_CANONICAL_TOOLS).toContain(target);
   });
 
   it("list every defined tool and only defined tools as canonical", () => {
@@ -156,9 +155,12 @@ describe("/api/mcp with agent tokens", () => {
     expect((await POST(rpc("tools/list", {}, LEGACY))).status).toBe(503);
   });
 
-  it("fails closed when an agent token equals the old shared token", async () => {
-    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ katt: hashSecret(LEGACY) }));
-    expect((await POST(rpc("tools/list", {}, LEGACY))).status).toBe(503);
+  it("ignores retired legacy shared and per-bot tokens even when malformed", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    vi.stubEnv("MELINDAOS_MCP_TOKEN_HASH", hashSecret(LEGACY));
+    vi.stubEnv("MELINDAOS_MCP_TOKEN_HASHES", "bad-entry");
+    expect((await POST(rpc("tools/list", {}, LEGACY))).status).toBe(401);
+    expect((await POST(rpc("tools/list", {}, TOKENS.katt))).status).toBe(200);
   });
 
   it("lists only the tools each profile allows", async () => {
@@ -169,9 +171,6 @@ describe("/api/mcp with agent tokens", () => {
     const duet = await listTools(TOKENS["claude-duet"]);
     expect(duet).toContain("cari_dokumen");
     for (const tool of [...WRITE_TOOLS, ...CLINICAL_TOOLS]) expect(duet).not.toContain(tool);
-    const legacy = await listTools(LEGACY);
-    expect(legacy).toContain("buat_arahan");
-    for (const tool of CLINICAL_TOOLS) expect(legacy).not.toContain(tool);
     const evelyn = await listTools(TOKENS.evelyn);
     expect(evelyn).toHaveLength(18);
     for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen", "baca_jadwal", "baca_dokumen", "baca_medify"]) expect(evelyn, tool).toContain(tool);
@@ -188,45 +187,39 @@ describe("/api/mcp with agent tokens", () => {
     expect((await POST(rpc("tools/list", {}, TOKENS.katt))).status).toBe(200);
   });
 
-  it("runs a legacy per-bot token as director-legacy: no clinical tool listed or callable", async () => {
+  it("rejects a retired per-bot token with 401 while keeping valid agent tokens working", async () => {
     const BOT = "synthetic-legacy-bot-token-1";
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.stubEnv("MELINDAOS_MCP_TOKEN_HASHES", `grokbot=${hashSecret(BOT)}`);
-    const discovery = await (await GET(new Request("https://synthetic.example/api/mcp", { headers: { Authorization: `Bearer ${BOT}` } }))).json();
-    expect(discovery).toMatchObject({ agentId: "director-legacy", authMode: "master_token", credential: "grokbot" });
-    const tools = await listTools(BOT);
-    for (const tool of CLINICAL_TOOLS) expect(tools, tool).not.toContain(tool);
-    for (const tool of CLINICAL_TOOLS) {
-      const result = await callTool(BOT, tool, { date: "2026-11-16" });
-      expect(result.isError, tool).toBe(true);
-      expect(result.text).toMatch(/Akses ditolak/);
-    }
+    const botRes = await GET(new Request("https://synthetic.example/api/mcp", { headers: { Authorization: `Bearer ${BOT}` } }));
+    expect(botRes.status).toBe(401);
+    const agentRes = await GET(new Request("https://synthetic.example/api/mcp", { headers: { Authorization: `Bearer ${TOKENS.evelyn}` } }));
+    expect(agentRes.status).toBe(200);
   });
 
-  it("fails closed when a bot token equals the old raw shared token", async () => {
-    vi.stubEnv("MELINDAOS_MCP_TOKEN_HASHES", `grokbot=${hashSecret(LEGACY)}`);
-    expect((await POST(rpc("tools/list", {}, LEGACY))).status).toBe(503);
-    expect((await POST(rpc("tools/list", {}, TOKENS.katt))).status).toBe(503);
-  });
-
-  it("refuses a direct call to an unlisted tool, its alias, an unknown tool and a clinical tool", async () => {
+  it("refuses a direct call to an unlisted tool, a removed alias, an unknown tool and a clinical tool", async () => {
     for (const [token, name] of [
       [TOKENS.katt, "ubah_status_tugas"],
-      [TOKENS.katt, "knowledge_get"],
       [TOKENS.katt, "buat_arahan"],
       [TOKENS.evelyn, "baca_roster"],
-      [TOKENS["claude-duet"], "schedule_replace"],
       [TOKENS["claude-duet"], "terbitkan_warta"],
       [TOKENS.alice, "baca_handover"],
-      [LEGACY, "baca_insiden"],
+      [TOKENS.evelyn, "baca_insiden"],
     ] as const) {
       const result = await callTool(token, name, { date: "2026-11-16", items: [] });
       expect(result.isError, `${token} ${name}`).toBe(true);
       expect(result.text).toMatch(/Akses ditolak/);
     }
-    const unknown = await callTool(TOKENS.evelyn, "hapus_semua");
-    expect(unknown.isError).toBe(true);
-    expect(unknown.text).toMatch(/tidak ditemukan/);
+    for (const [token, name] of [
+      [TOKENS.katt, "knowledge_get"],
+      [TOKENS["claude-duet"], "schedule_replace"],
+      [TOKENS.alice, "schedule_replace"],
+      [TOKENS.evelyn, "hapus_semua"],
+    ] as const) {
+      const result = await callTool(token, name, { date: "2026-11-16", items: [] });
+      expect(result.isError, `${token} ${name}`).toBe(true);
+      expect(result.text).toMatch(/tidak ditemukan/);
+    }
   });
 
   it("never gives the unprotected local-file identity a store", async () => {
@@ -285,8 +278,8 @@ describe("/api/mcp with agent tokens", () => {
     try {
       await POST(rpc("ping", {}, TOKENS.katt));
       await POST(rpc("ping", {}, TOKENS.alice));
-      await POST(rpc("ping", {}, LEGACY));
-      expect(buckets).toEqual(["mcp:katt:katt", "mcp:alice:alice", "mcp:director-legacy:shared"]);
+      await POST(rpc("ping", {}, TOKENS.evelyn));
+      expect(buckets).toEqual(["mcp:katt:katt", "mcp:alice:alice", "mcp:evelyn:evelyn"]);
     } finally {
       vi.unstubAllGlobals();
     }

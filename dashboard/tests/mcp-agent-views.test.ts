@@ -4,12 +4,17 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { EXTERNAL_AGENT_IDS, knowledgePathAllowed, MEDIFY_SECTIONS } from "@/lib/mcp/agents";
+import { EXTERNAL_AGENT_IDS, MEDIFY_SECTIONS } from "@/lib/mcp/agents";
 import type { McpAuthContext } from "@/lib/mcp/auth";
 import { projectMedifyForAgent } from "@/lib/mcp/medify-view";
 
 const readMedifySnapshot = vi.fn();
+const loadKnowledgeDocuments = vi.fn();
 vi.mock("@/lib/medify/medify-snapshot-store", () => ({ readMedifySnapshot: (...args: unknown[]) => readMedifySnapshot(...args) }));
+vi.mock("@/lib/repository", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/repository")>();
+  return { ...actual, loadKnowledgeDocuments: (...args: unknown[]) => loadKnowledgeDocuments(...args) };
+});
 
 const { executeMcpTool } = await import("@/lib/mcp/tools");
 
@@ -110,12 +115,79 @@ describe("Evelyn's baca_medify", () => {
   });
 });
 
-describe("knowledge folder allow-list", () => {
-  it("matches on the whole path and always hides HR and credential folders", () => {
-    expect(knowledgePathAllowed("knowledge/11_MACHINE_READABLE/starkes/bab-mutu.md", ["starkes"])).toBe(true);
-    expect(knowledgePathAllowed("knowledge/11_MACHINE_READABLE/starkes/hrd/sip.md", ["starkes"])).toBe(false);
-    expect(knowledgePathAllowed("knowledge/07_LEGAL_REGULATORY/kredensial/register.md", ["07_legal"])).toBe(false);
-    expect(knowledgePathAllowed("knowledge/01_HOSPITAL/sintetis/operasional.md", ["pedoman"])).toBe(false);
+describe("Unified sectioned baca_medify view", () => {
+  const audits: Record<string, unknown>[] = [];
+  const config = { store: { call: async (_command: string, args: Record<string, unknown>) => { audits.push(args); return {}; } } } as unknown as McpAuthContext["config"];
+  const pull = (diagnosis = "Demam") => readMedifySnapshot.mockResolvedValue({ status: "current", snapshot: snapshot(diagnosis), receivedAt: FRESH, checkedAt: FRESH, message: null });
+
+  beforeEach(() => { readMedifySnapshot.mockReset(); audits.length = 0; });
+
+  it.each([
+    ["claude-duet", "agent_token"],
+    ["alice", "agent_token"],
+    ["evelyn", "agent_token"],
+    ["director", "director_session"],
+  ] as const)("returns the unified sectioned view for %s", async (agentId, mode) => {
+    pull();
+    const ctx: McpAuthContext = { agentId, mode, credential: agentId, config };
+    const result = (await executeMcpTool("baca_medify", { date: "2026-12-01" }, ctx, NOW)) as Record<string, unknown>;
+    expect(result.tanggal_data).toBe("2026-12-01");
+    expect(result.bagian).toEqual([...MEDIFY_SECTIONS]);
+    expect(result.segar).toBe(true);
+    expect(result.tempat_tidur).toBeDefined();
+    expect(result.rawat_jalan).toMatchObject({ kunjungan_hari_ini: 40 });
+    expect(result.keuangan).toMatchObject({ revenueToday: 2000 });
+    expect(result.kepegawaian).toMatchObject({ byType: [{ name: "Bidan", count: 20 }] });
+    expect(result.rawat_jalan_hari_ini).toBeUndefined();
+    expect(result.diagnosis_igd_terbanyak).toBeUndefined();
+    expect(JSON.stringify(result)).not.toContain("dr. Contoh");
+  });
+});
+
+describe("L5_CLINICAL_ONLY document visibility", () => {
+  const config = { store: { call: async () => ({}) } } as unknown as McpAuthContext["config"];
+
+  beforeEach(() => {
+    loadKnowledgeDocuments.mockReset();
+    loadKnowledgeDocuments.mockResolvedValue([
+      {
+        path: "knowledge/01_HOSPITAL/operasional.md",
+        category: "KB",
+        title: "Operasional Umum",
+        docId: "kb-ops-1",
+        domain: "Operasional",
+        department: "Umum",
+        lastReviewed: "2026-11-01",
+        tags: [],
+        authorityLevel: "L2_OPERATIONAL",
+        searchableText: "Operasional umum rumah sakit",
+      },
+      {
+        path: "knowledge/02_CLINICAL/rahasia-klinis.md",
+        category: "KB",
+        title: "Dokumen Klinis L5",
+        docId: "kb-l5-1",
+        domain: "Klinis",
+        department: "Medis",
+        lastReviewed: "2026-11-01",
+        tags: [],
+        authorityLevel: "L5_CLINICAL_ONLY",
+        searchableText: "Rahasia klinis L5",
+      },
+    ]);
+  });
+
+  it("hides L5_CLINICAL_ONLY documents from token callers and shows them to the Director session", async () => {
+    const alice: McpAuthContext = { agentId: "alice", mode: "agent_token", credential: "alice", config };
+    const director: McpAuthContext = { agentId: "director", mode: "director_session", credential: "director", config };
+
+    const tokenList = (await executeMcpTool("daftar_dokumen", {}, alice, NOW)) as { total: number; documents: { path: string }[] };
+    expect(tokenList.total).toBe(1);
+    expect(tokenList.documents.map((doc) => doc.path)).toEqual(["knowledge/01_HOSPITAL/operasional.md"]);
+
+    const directorList = (await executeMcpTool("daftar_dokumen", {}, director, NOW)) as { total: number; documents: { path: string }[] };
+    expect(directorList.total).toBe(2);
+    expect(directorList.documents.map((doc) => doc.path)).toContain("knowledge/02_CLINICAL/rahasia-klinis.md");
   });
 });
 

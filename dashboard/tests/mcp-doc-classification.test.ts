@@ -21,8 +21,8 @@ vi.mock("@/lib/ask/http", () => ({ sharedRetriever: async () => ({ search: () =>
 const { executeMcpTool } = await import("@/lib/mcp/tools");
 
 const tokens: McpAuthContext[] = [
-  { agentId: "director-legacy", mode: "master_token", credential: "shared", config: null },
-  { agentId: "director-legacy", mode: "master_token", credential: "grokbot", config: null },
+  { agentId: "evelyn", mode: "agent_token", config: null },
+  { agentId: "alice", mode: "agent_token", config: null },
   { agentId: "claude-duet", mode: "agent_token", config: null },
 ];
 const director: McpAuthContext = { agentId: "director", mode: "director_session", config: null };

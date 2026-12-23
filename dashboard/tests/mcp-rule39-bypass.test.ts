@@ -15,7 +15,7 @@ describe("Rule #39 bypass over MCP", () => {
   });
 
   it("gives a token no direct write at all; it must go through a Director approval", async () => {
-    for (const [agentId, mode] of [["director-legacy", "master_token"], ["evelyn", "agent_token"], ["alice", "agent_token"]] as const) {
+    for (const [agentId, mode] of [["evelyn", "agent_token"], ["alice", "agent_token"]] as const) {
       await expect(close(agentId, mode)).rejects.toThrow(/persetujuan Direktur/);
     }
   });

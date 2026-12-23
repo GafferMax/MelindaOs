@@ -30,22 +30,12 @@ export const MCP_CANONICAL_TOOLS = [
 
 export type McpToolName = (typeof MCP_CANONICAL_TOOLS)[number];
 
-/** Older names that still execute; each one is authorised as the tool it stands for. */
-export const MCP_TOOL_ALIASES: Readonly<Record<string, McpToolName>> = {
-  knowledge_list: "daftar_dokumen",
-  knowledge_search: "cari_dokumen",
-  knowledge_get: "baca_dokumen",
-  schedule_get: "baca_jadwal",
-  schedule_replace: "simpan_jadwal",
-};
-
 /** Tools that return patient names or record numbers: only the Director's own session reaches them. */
 export const CLINICAL_TOOLS: readonly McpToolName[] = ["baca_handover", "baca_roster", "baca_insiden"];
 
 /**
- * Sections of a Medify aggregate snapshot an identity may receive from `baca_medify`.
+ * Sections of a Medify aggregate snapshot returned by `baca_medify`.
  * `payer` is the payer mix only. `igd_visits` omits diagnosis labels. `inpatient_indicators` is monthly BOR/TOI/BTO/NDR/GDR.
- * A profile with `medifySections: null` keeps the older unsectioned view (Director, legacy token, and the older agents).
  */
 export const MEDIFY_SECTIONS = [
   "bed",
@@ -68,37 +58,27 @@ export type MedifySection = (typeof MEDIFY_SECTIONS)[number];
 export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "evelyn"] as const;
 export type ExternalAgentId = (typeof EXTERNAL_AGENT_IDS)[number];
 
-/** director: signed-in Director session; director-legacy: the old shared token; local-file: unprotected local mode. */
-export type McpAgentId = ExternalAgentId | "director" | "director-legacy" | "local-file";
+/** director: signed-in Director session; local-file: unprotected local mode. */
+export type McpAgentId = ExternalAgentId | "director" | "local-file";
 
 export type McpAgentProfile = {
   readonly id: McpAgentId;
   readonly label: string;
   readonly tools: ReadonlySet<McpToolName>;
-  /** Null keeps the pre-section Medify view. An empty list means `baca_medify` is not in the profile. */
-  readonly medifySections: readonly MedifySection[] | null;
-  /** Null means no extra path limit (L5 is still hidden from every token). No current profile sets one. */
-  readonly knowledgePaths: readonly string[] | null;
 };
 
 const ADMIN_READ: McpToolName[] = ["agent_overview", "baca_jadwal", "baca_jadwal_struktural", "baca_task_vault", "baca_tugas", "baca_morning_brief", "baca_warta"];
 const KNOWLEDGE_READ: McpToolName[] = ["daftar_dokumen", "cari_dokumen", "baca_dokumen"];
 const ALL_TOOLS = [...MCP_CANONICAL_TOOLS];
 
-/** Every aggregate section, still counts and totals only. */
-const EXEC_MEDIFY: readonly MedifySection[] = [...MEDIFY_SECTIONS];
-
 const profile = (
   id: McpAgentId,
   label: string,
   tools: readonly McpToolName[],
-  options?: { medifySections?: readonly MedifySection[] | null; knowledgePaths?: readonly string[] | null },
 ): McpAgentProfile => ({
   id,
   label,
   tools: new Set(tools),
-  medifySections: options?.medifySections === undefined ? null : options.medifySections,
-  knowledgePaths: options?.knowledgePaths ?? null,
 });
 
 const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
@@ -106,32 +86,17 @@ const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
   "claude-duet": profile("claude-duet", "Claude Duet (riset dan assurance)", ["agent_overview", ...KNOWLEDGE_READ, "baca_task_vault", "baca_morning_brief", "baca_warta", "baca_medify"]),
   // Alice: AI Chief of Staff to the Director. Every read except the clinical tools, and every write as an approval request
   // (each one is in CONSEQUENTIAL_TOOLS). Listed by name, so a tool added later is not granted on its own.
-  alice: profile("alice", "Alice (AI Chief of Staff, tulis lewat persetujuan)", [...ADMIN_READ, ...KNOWLEDGE_READ, "baca_medify", "ubah_status_tugas", "simpan_jadwal", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman", "usulkan_edit_dokumen"], { medifySections: EXEC_MEDIFY }),
+  alice: profile("alice", "Alice (AI Chief of Staff, tulis lewat persetujuan)", [...ADMIN_READ, ...KNOWLEDGE_READ, "baca_medify", "ubah_status_tugas", "simpan_jadwal", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman", "usulkan_edit_dokumen"]),
   // Evelyn (Turnstone): the Director's main MelindaOS agent. Every tool a token may hold: all reads, every aggregate
   // Medify section, and every write as an approval request. The clinical tools stay with the Director session.
-  evelyn: profile("evelyn", "Evelyn (agent utama MelindaOS, tulis lewat persetujuan)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)), { medifySections: EXEC_MEDIFY }),
+  evelyn: profile("evelyn", "Evelyn (agent utama MelindaOS, tulis lewat persetujuan)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool))),
   // Company Docs bot: searches and reads every document a token may see, and proposes edits. A proposal only queues a
   // Director approval; the approved text is applied to the repository by a pull request, never by this server.
-  "company-docs": profile("company-docs", "Company Docs (cari dan usulkan edit dokumen)", ["agent_overview", ...KNOWLEDGE_READ, "usulkan_edit_dokumen"], { medifySections: [] }),
-  "director-legacy": profile("director-legacy", "Token bersama lama (migrasi)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool))),
+  "company-docs": profile("company-docs", "Company Docs (cari dan usulkan edit dokumen)", ["agent_overview", ...KNOWLEDGE_READ, "usulkan_edit_dokumen"]),
   // A proposal is queued only from a token, so the session and local mode do not list it.
   director: profile("director", "Sesi Direktur", ALL_TOOLS.filter((tool) => tool !== "usulkan_edit_dokumen")),
   "local-file": profile("local-file", "Mode lokal tanpa login", ALL_TOOLS.filter((tool) => tool !== "usulkan_edit_dokumen")),
 };
-
-/** Folder names a profile with a folder allow-list never receives, even when the rest of the path is in that list. */
-export const KNOWLEDGE_DENY_FOLDERS = ["kredensial", "credentialing", "hrd", "kepegawaian", "sdm"] as const;
-
-/**
- * True when `path` sits in one allowed place and not in a credential or HR folder. Matching is on the whole path, so a
- * document is hidden rather than redacted: a miss looks the same as a document that does not exist.
- */
-export function knowledgePathAllowed(path: string, allow: readonly string[]): boolean {
-  const parts = path.replace(/\\/g, "/").toLowerCase().split("/").filter(Boolean);
-  if (parts.some((part) => (KNOWLEDGE_DENY_FOLDERS as readonly string[]).includes(part.replace(/\.[a-z0-9]+$/, "")))) return false;
-  const joined = `/${parts.join("/")}`;
-  return allow.some((needle) => joined.includes(needle.toLowerCase()));
-}
 
 export function agentProfile(agentId: string): McpAgentProfile | null {
   return Object.hasOwn(PROFILES, agentId) ? PROFILES[agentId as McpAgentId] : null;
@@ -139,8 +104,7 @@ export function agentProfile(agentId: string): McpAgentProfile | null {
 
 /** The canonical tool a called name stands for, or null for a name the server does not know. */
 export function canonicalTool(name: string): McpToolName | null {
-  if ((MCP_CANONICAL_TOOLS as readonly string[]).includes(name)) return name as McpToolName;
-  return Object.hasOwn(MCP_TOOL_ALIASES, name) ? MCP_TOOL_ALIASES[name] : null;
+  return (MCP_CANONICAL_TOOLS as readonly string[]).includes(name) ? (name as McpToolName) : null;
 }
 
 export function agentMayUse(agentId: string, name: string): boolean {
