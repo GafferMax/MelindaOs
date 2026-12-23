@@ -141,10 +141,10 @@ describe.skipIf(!enabled)("MCP dispatcher on a real database", () => {
   }, 60_000);
 
   it("refuses an agent token a clinical tool and records the denial", async () => {
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config };
-    const before = Number(await psql("select count(*) from melinda_private.mcp_agent_audit where agent_id = 'grok-ops' and tool = 'baca_handover'", false));
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config };
+    const before = Number(await psql("select count(*) from melinda_private.mcp_agent_audit where agent_id = 'alice' and tool = 'baca_handover'", false));
     await expect(executeMcpTool("baca_handover", {}, ctx)).rejects.toThrow(/Akses ditolak/);
-    const after = Number(await psql("select count(*) from melinda_private.mcp_agent_audit where agent_id = 'grok-ops' and tool = 'baca_handover' and authorization_result = 'denied'", false));
+    const after = Number(await psql("select count(*) from melinda_private.mcp_agent_audit where agent_id = 'alice' and tool = 'baca_handover' and authorization_result = 'denied'", false));
     expect(after).toBe(before + 1);
   }, 30_000);
 });

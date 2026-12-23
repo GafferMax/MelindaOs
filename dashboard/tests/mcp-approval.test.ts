@@ -174,7 +174,7 @@ describe("approval-gated MCP writes", () => {
 
   it("runs nothing until the Director approves, then runs once and never again", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", catatan: "Vendor sudah konfirmasi", request_id: "grok-run-0001" };
 
     const pending = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
@@ -201,7 +201,7 @@ describe("approval-gated MCP writes", () => {
     // The run is preceded by a required "start" row and followed by its outcome row.
     expect(store.audits.map((row) => row.authorization)).toEqual(["approval_required", "approval_required", "denied", "allowed", "allowed", "denied"]);
     expect(store.audits[3]).toMatchObject({ execution: "started", detail: { stage: "start" } });
-    expect(store.audits[4]).toMatchObject({ agentId: "grok-ops", tool: "ubah_status_tugas", approvalId: pending.approval_id, execution: "ok", verification: "verified", resource: `task:${taskId}`, domain: "rsia-melinda" });
+    expect(store.audits[4]).toMatchObject({ agentId: "alice", tool: "ubah_status_tugas", approvalId: pending.approval_id, execution: "ok", verification: "verified", resource: `task:${taskId}`, domain: "rsia-melinda" });
     for (const row of store.audits) expect(JSON.stringify(row)).not.toContain("Vendor sudah konfirmasi");
   });
 
@@ -217,7 +217,7 @@ describe("approval-gated MCP writes", () => {
       [ctx, { ...args, catatan: "tambahan" }],
       [ctx, { ...args, task_id: VAULT_TASKS[1].id }],
       [ctx, { ...args, request_id: "atlas-req-0002" }],
-      [{ ...ctx, agentId: "grok-ops" } as McpAuthContext, args],
+      [{ ...ctx, agentId: "alice" } as McpAuthContext, args],
     ] as const) {
       await expect(executeMcpTool("ubah_status_tugas", { ...changed, approval_id }, caller, now)).rejects.toThrow(/tidak cocok/);
     }
@@ -239,7 +239,7 @@ describe("approval-gated MCP writes", () => {
 
   it("keeps Rule #39 for an approved agent request", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "selesai", bypass_rule39: true, request_id: "grok-rule39-01" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -249,7 +249,7 @@ describe("approval-gated MCP writes", () => {
 
   it("closes a run whose error leaves the write unknown, and reopens it for a new decision under the same request", async () => {
     const store = gateStore({ failCreates: 1 });
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-retry-0001" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -270,7 +270,7 @@ describe("approval-gated MCP writes", () => {
   it("does not rerun an unknown-outcome error whose completion was lost", async () => {
     const opts = { failCreates: 1, failComplete: true };
     const store = gateStore(opts);
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-lost-unk-01" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -285,7 +285,7 @@ describe("approval-gated MCP writes", () => {
 
   it("does not repeat a write that landed before an unknown close", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-landed-001" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -300,7 +300,7 @@ describe("approval-gated MCP writes", () => {
 
   it("does not run again in a reopened epoch when the earlier run's ok row lands late", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-late-ok-01" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     // Closed as unknown with nothing in the audit yet, then reopened and approved again.
@@ -316,7 +316,7 @@ describe("approval-gated MCP writes", () => {
   it("writes the ok row before the completion, so a lost completion never leads to a rerun", async () => {
     const opts = { failComplete: true };
     const store = gateStore(opts);
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-okfirst-01" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -335,7 +335,7 @@ describe("approval-gated MCP writes", () => {
 
   it("answers a hard error when a run's write landed but neither its ok row nor its completion was recorded", async () => {
     const store = gateStore({ failComplete: true, failOutcomeAudit: true });
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-unrec-0001" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -345,7 +345,7 @@ describe("approval-gated MCP writes", () => {
 
   it("answers a replay by the approval's state: approved, running or lapsed", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-replay-0001" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     const a = store.approvals.get(approval_id)!;
@@ -360,7 +360,7 @@ describe("approval-gated MCP writes", () => {
 
   it("tells the agent that a rejected request is final, also after a reopen", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-reject-001" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     Object.assign(store.approvals.get(approval_id)!, { status: "completed", outcome: { execution: "unknown" } });
@@ -373,7 +373,7 @@ describe("approval-gated MCP writes", () => {
 
   it("stops reopening after twenty epochs with a clear message", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { task_id: taskId, status: "berjalan", request_id: "grok-epoch-cap1" };
     const { approval_id } = (await executeMcpTool("ubah_status_tugas", args, ctx, now)) as Pending;
     Object.assign(store.approvals.get(approval_id)!, { status: "completed", epoch: 20, outcome: { execution: "unknown" } });
@@ -383,7 +383,7 @@ describe("approval-gated MCP writes", () => {
   it("closes a partial sync as final and never reruns it, even when its completion is lost", async () => {
     const opts = { failComplete: true };
     const store = gateStore(opts);
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const args = { request_id: "grok-sync-part-01" };
     const { approval_id } = (await executeMcpTool("sinkronkan_halaman", args, ctx, now)) as Pending;
     await decideApproval(store.config, approval_id, "director:qa", "approved");
@@ -416,7 +416,7 @@ describe("approval-gated MCP writes", () => {
     const store = gateStore({ failCreates: 7 });
     const agents: McpAuthContext[] = [
       { agentId: "evelyn", mode: "agent_token", config: store.config },
-      { agentId: "grok-ops", mode: "agent_token", config: store.config },
+      { agentId: "alice", mode: "agent_token", config: store.config },
     ];
     const requests = Array.from({ length: 100 }, (_, i) => ({ ctx: agents[i % 2], args: { task_id: taskId, status: "berjalan", catatan: "Sintetis", request_id: `mixed-req-${String(i % 30).padStart(4, "0")}` } }));
     const pending = await Promise.all(requests.map(({ ctx, args }) => executeMcpTool("ubah_status_tugas", args, ctx, now) as Promise<Pending>));
@@ -440,7 +440,7 @@ describe("approval-gated MCP writes", () => {
 
   it("asks for an approval for sinkronkan_halaman and binds it to the resolved date", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     const pending = (await executeMcpTool("sinkronkan_halaman", { request_id: "grok-sync-0001" }, ctx, now)) as Pending;
     expect(pending.status).toBe("approval_required");
     expect(store.approvals.get(pending.approval_id)?.resource).toBe("sinkron:2026-11-16");
@@ -562,7 +562,7 @@ describe("approval-gated MCP writes", () => {
 
   it("audits a refusal that happens before any approval exists", async () => {
     const store = gateStore();
-    const ctx: McpAuthContext = { agentId: "grok-ops", mode: "agent_token", config: store.config };
+    const ctx: McpAuthContext = { agentId: "alice", mode: "agent_token", config: store.config };
     await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan" }, ctx, now)).rejects.toThrow(/request_id/);
     await expect(executeMcpTool("ubah_status_tugas", { task_id: taskId, status: "berjalan", catatan: "Ny. Sintetis RM 123456", request_id: "grok-phi-0001" }, ctx, now)).rejects.toThrow();
     expect(store.audits).toHaveLength(2);

@@ -13,11 +13,10 @@ The claude.ai custom connector signs in with OAuth and always runs as the read-o
 | `company-docs` | overview, knowledge | `usulkan_edit_dokumen` | no | no |
 | `alice` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
 | `evelyn` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
-| `grok-ops` | admin reads, Medify | `ubah_status_tugas`, `sinkronkan_halaman` | no | legacy unsectioned view |
 | `director-legacy` | every non-clinical tool | all of those writes, after approval | no | legacy unsectioned view |
 | `director` | all tools | direct (signed-in session) | yes | legacy unsectioned view |
 
-`grok-ops` is the shared identity of the older Grok Fleet in [`docs/guides/grok-fleet-prompts.md`](../guides/grok-fleet-prompts.md). The ten per-bot Ops identities (`mel-exec-ops` through `mel-media-ops`) were removed; a token map that still names one of them refuses every agent token (503).
+`grok-ops` and the ten per-bot Ops identities (`mel-exec-ops` through `mel-media-ops`) were removed; a token map that still names any of them refuses every agent token (503).
 
 ## Rules
 

@@ -8,7 +8,7 @@ import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, M
 import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
-const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", "grok-ops": "synthetic-grok-token-1" } as const;
+const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1" } as const;
 const ROTATED_KATT = "synthetic-katt-token-2";
 const LEGACY = "synthetic-shared-legacy-token";
 const WRITE_TOOLS = ["simpan_jadwal", "ubah_status_tugas", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman"];
@@ -18,7 +18,7 @@ function agentTokensEnv() {
     katt: [hashSecret(TOKENS.katt), hashSecret(ROTATED_KATT)],
     evelyn: hashSecret(TOKENS.evelyn),
     "claude-duet": hashSecret(TOKENS["claude-duet"]),
-    "grok-ops": hashSecret(TOKENS["grok-ops"]),
+    alice: hashSecret(TOKENS.alice),
   });
 }
 
@@ -47,15 +47,11 @@ describe("agent permission profiles", () => {
       expect(agentMayUse("katt", tool), tool).toBe(false);
       expect(agentMayUse("claude-duet", tool), tool).toBe(false);
     }
-    expect(agentMayUse("grok-ops", "ubah_status_tugas")).toBe(true);
-    expect(agentMayUse("grok-ops", "sinkronkan_halaman")).toBe(true);
     expect(agentMayUse("katt", "simpan_jadwal")).toBe(false);
-    expect(agentMayUse("grok-ops", "simpan_jadwal")).toBe(false);
-    expect(agentMayUse("grok-ops", "buat_arahan")).toBe(false);
   });
 
   it("know none of the removed ids", () => {
-    const removed = ["retired-agent", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
+    const removed = ["retired-agent", "grok-ops", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
     for (const id of removed) {
       expect(agentProfile(id), id).toBeNull();
       expect(EXTERNAL_AGENT_IDS as readonly string[], id).not.toContain(id);
@@ -91,7 +87,7 @@ describe("agent permission profiles", () => {
 
   it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
     expect(agentMayUse("evelyn", "schedule_replace")).toBe(true);
-    expect(agentMayUse("grok-ops", "schedule_replace")).toBe(false);
+    expect(agentMayUse("katt", "schedule_replace")).toBe(false);
     expect(agentMayUse("katt", "knowledge_get")).toBe(false);
     expect(agentMayUse("claude-duet", "knowledge_get")).toBe(true);
     expect(agentMayUse("katt", "hapus_semua")).toBe(false);
@@ -217,11 +213,11 @@ describe("/api/mcp with agent tokens", () => {
     for (const [token, name] of [
       [TOKENS.katt, "ubah_status_tugas"],
       [TOKENS.katt, "knowledge_get"],
-      [TOKENS["grok-ops"], "buat_arahan"],
+      [TOKENS.katt, "buat_arahan"],
       [TOKENS.evelyn, "baca_roster"],
-      [TOKENS["grok-ops"], "schedule_replace"],
+      [TOKENS["claude-duet"], "schedule_replace"],
       [TOKENS["claude-duet"], "terbitkan_warta"],
-      [TOKENS["grok-ops"], "baca_handover"],
+      [TOKENS.alice, "baca_handover"],
       [LEGACY, "baca_insiden"],
     ] as const) {
       const result = await callTool(token, name, { date: "2026-11-16", items: [] });
@@ -288,9 +284,9 @@ describe("/api/mcp with agent tokens", () => {
     });
     try {
       await POST(rpc("ping", {}, TOKENS.katt));
-      await POST(rpc("ping", {}, TOKENS["grok-ops"]));
+      await POST(rpc("ping", {}, TOKENS.alice));
       await POST(rpc("ping", {}, LEGACY));
-      expect(buckets).toEqual(["mcp:katt:katt", "mcp:grok-ops:grok-ops", "mcp:director-legacy:shared"]);
+      expect(buckets).toEqual(["mcp:katt:katt", "mcp:alice:alice", "mcp:director-legacy:shared"]);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -2,7 +2,7 @@
 
 Sumber: paket Melinda Agentic Hospital OS 2026-09-07 (`agents/*.md`, `specialists/prisma.md`, `communications/GLOBAL_CONDUCT.md`, `orchestration/trust_domains.yaml`, `orchestration/authority_matrix.yaml`). Isinya disesuaikan dengan plan Sentraverse dan dengan akses MelindaOS yang ada per 30 November 2026.
 
-> **Status 2026-12-19.** Prompt di bawah memakai satu identitas bersama, `grok-ops` (ATLAS, AEGIS, FLOW, OPS, NEXUS, PEOPLE, LEDGER, CLAIMS, GUARDIAN, PRISMA). Token `grok-ops` dicabut dari produksi pada 2026-12-03, jadi armada ini tidak bisa masuk sampai token baru diterbitkan.
+> **Status 2026-12-23.** Identitas bersama `grok-ops` telah dihapus dari kode (`dashboard/lib/mcp/agents.ts`) pada 2026-12-23 (tokennya sudah dicabut dari produksi pada 2026-12-03). Isi prompt di bawah disimpan sebagai arsip historis.
 >
 > Sepuluh bot Ops (`mel-exec-ops` … `mel-media-ops`) dihapus dari kode pada 2026-12-19. Koordinasi eksekutif dan pengajuan tulis dipegang Evelyn (`evelyn`, Turnstone). Matriks: [`docs/security/PERMISSION_MATRIX.md`](../security/PERMISSION_MATRIX.md). Jangan menempel token di prompt mana pun.
 
