@@ -108,7 +108,7 @@ export async function collectOpsAlerts(now = new Date()): Promise<OpsReport> {
   if (time >= SNAPSHOT_DEADLINE && snapshot?.report_date !== date) alerts.push({ code: "snapshot_missing", detail: `Belum ada tarikan Medify untuk ${date} (terakhir: ${snapshot?.report_date ?? "belum pernah"}).` });
   else if (medify?.report_date === date && time >= SERVICE_HOURS.from && time <= SERVICE_HOURS.to && now.getTime() - Date.parse(medify.received_at) > MEDIFY_MAX_AGE_MS) alerts.push({ code: "snapshot_stale", detail: `Tarikan Medify terakhir ${wibTime(medify.received_at)}; tidak ada tarikan baru lebih dari 13 jam pada jam layanan.` });
   const missed = medify ? await missedMedifyPulls(config, date) : [];
-  if (missed.length) alerts.push({ code: "medify_pull_missed", detail: `Tarikan Medify terjadwal tidak lengkap dalam ${MISSED_PULL_LOOKBACK_DAYS} hari terakhir: ${missed.join("; ")}. Periksa jadwal di server Biznet.` });
+  if (missed.length) alerts.push({ code: "medify_pull_missed", detail: `Tarikan Medify terjadwal tidak lengkap dalam ${MISSED_PULL_LOOKBACK_DAYS} hari terakhir: ${missed.join("; ")}. Periksa jadwal di VPS Hostinger.` });
   const locked = await lastLoginLock(config);
   if (locked && now.getTime() - Date.parse(locked) < LOGIN_LOCK_WINDOW_MS) alerts.push({ code: "login_locked", detail: `Login Direktur ditolak batas global (30 percobaan per 15 menit) terakhir ${wibDate(new Date(locked))} pukul ${wibTime(locked)}. Kemungkinan ada yang menebak passcode; pertimbangkan mengganti passcode.` });
   return { checkedAt: now.toISOString(), date, alerts, latestSnapshot: snapshot?.report_date ?? null };
