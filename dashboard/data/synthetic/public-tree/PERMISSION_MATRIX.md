@@ -13,6 +13,7 @@ The claude.ai custom connector signs in with OAuth and always runs as the read-o
 | `company-docs` | overview, knowledge | `usulkan_edit_dokumen` | no | no |
 | `alice` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
 | `evelyn` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
+| `grokbot` | admin reads (including `baca_jadwal`), knowledge | `ubah_status_tugas`, `buat_arahan` | no | no |
 | `director-legacy` | every non-clinical tool | all of those writes, after approval | no | legacy unsectioned view |
 | `director` | all tools | direct (signed-in session) | yes | legacy unsectioned view |
 
@@ -36,7 +37,7 @@ Hashes only on the server, as JSON under the agent id in `MELINDAOS_MCP_AGENT_TO
 node dashboard/scripts/mcp-agent-token.mjs evelyn --out <file outside the repository>
 ```
 
-With `--out` the raw token is written to that file and only the SHA-256 hex is printed; without it the raw token is printed once. Put the raw token only in the agent platform. Do not commit it, and do not paste it into chat or a prompt. A hash reused across agents refuses every token.
+With `--out` the raw token is written to that file and only the SHA-256 hex is printed; without it the raw token is printed once. Put the raw token only in the agent platform. Do not commit it, and do not paste it into chat or a prompt. A hash reused across agents refuses every token. Grokbot may instead use its own setting, `MELINDAOS_MCP_GROKBOT_TOKEN_HASH`; a bad value there locks out Grokbot only.
 
 `MELINDAOS_MCP_TOKEN_HASHES` maps legacy names to `director-legacy`. A missing, unknown or empty bearer is 401.
 
