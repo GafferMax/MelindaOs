@@ -65,7 +65,7 @@ export const MEDIFY_SECTIONS = [
 export type MedifySection = (typeof MEDIFY_SECTIONS)[number];
 
 /** Agents with their own token. */
-export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "evelyn"] as const;
+export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "evelyn", "grokbot"] as const;
 export type ExternalAgentId = (typeof EXTERNAL_AGENT_IDS)[number];
 
 /** director: signed-in Director session; director-legacy: the old shared token; local-file: unprotected local mode. */
@@ -113,6 +113,9 @@ const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
   // Company Docs bot: searches and reads every document a token may see, and proposes edits. A proposal only queues a
   // Director approval; the approved text is applied to the repository by a pull request, never by this server.
   "company-docs": profile("company-docs", "Company Docs (cari dan usulkan edit dokumen)", ["agent_overview", ...KNOWLEDGE_READ, "usulkan_edit_dokumen"], { medifySections: [] }),
+  // Grokbot (xAI): non-clinical reads and two proposals, a task status and a new directive. No Medify and no publishing,
+  // schedule or document write: the Director chose this scope on 2026-12-27.
+  grokbot: profile("grokbot", "Grokbot (baca, usulkan status tugas dan arahan)", [...ADMIN_READ, ...KNOWLEDGE_READ, "ubah_status_tugas", "buat_arahan"], { medifySections: [] }),
   "director-legacy": profile("director-legacy", "Token bersama lama (migrasi)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool))),
   // A proposal is queued only from a token, so the session and local mode do not list it.
   director: profile("director", "Sesi Direktur", ALL_TOOLS.filter((tool) => tool !== "usulkan_edit_dokumen")),

@@ -8,7 +8,7 @@ import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, M
 import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
-const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1" } as const;
+const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1", grokbot: "synthetic-grokbot-token-1" } as const;
 const ROTATED_KATT = "synthetic-katt-token-2";
 const LEGACY = "synthetic-shared-legacy-token";
 const WRITE_TOOLS = ["simpan_jadwal", "ubah_status_tugas", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman"];
@@ -19,6 +19,7 @@ function agentTokensEnv() {
     evelyn: hashSecret(TOKENS.evelyn),
     "claude-duet": hashSecret(TOKENS["claude-duet"]),
     alice: hashSecret(TOKENS.alice),
+    grokbot: hashSecret(TOKENS.grokbot),
   });
 }
 
@@ -83,6 +84,16 @@ describe("agent permission profiles", () => {
       expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
     }
     expect(alice?.medifySections).toEqual([...MEDIFY_SECTIONS]);
+  });
+
+  it("give Grokbot the non-clinical reads without Medify, and only two writes, each behind an approval", () => {
+    const grokbot = agentProfile("grokbot");
+    expect([...(grokbot?.tools ?? [])].sort()).toEqual([
+      "agent_overview", "baca_dokumen", "baca_jadwal", "baca_jadwal_struktural", "baca_morning_brief", "baca_task_vault",
+      "baca_tugas", "baca_warta", "buat_arahan", "cari_dokumen", "daftar_dokumen", "ubah_status_tugas",
+    ]);
+    for (const tool of ["ubah_status_tugas", "buat_arahan"] as McpToolName[]) expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
+    expect(grokbot?.medifySections).toEqual([]);
   });
 
   it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
@@ -176,6 +187,37 @@ describe("/api/mcp with agent tokens", () => {
     expect(evelyn).toHaveLength(18);
     for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen", "baca_jadwal", "baca_dokumen", "baca_medify"]) expect(evelyn, tool).toContain(tool);
     for (const tool of CLINICAL_TOOLS) expect(evelyn, tool).not.toContain(tool);
+  });
+
+  it("lists Grokbot's twelve tools and refuses a direct call to any other", async () => {
+    const listed = await listTools(TOKENS.grokbot);
+    expect(listed).toHaveLength(12);
+    for (const tool of MCP_CANONICAL_TOOLS.filter((name) => !listed.includes(name))) {
+      const result = await callTool(TOKENS.grokbot, tool, { date: "2026-11-16" });
+      expect(result.isError, tool).toBe(true);
+      expect(result.text, tool).toMatch(/Akses ditolak/);
+    }
+  });
+
+  it("accepts Grokbot's token from its own setting, next to the agent map", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const own = "synthetic-grokbot-own-token";
+    vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", ` ${hashSecret(own).toUpperCase()} `);
+    expect(await authenticateMcp(rpc("ping", {}, own))).toMatchObject({ agentId: "grokbot", mode: "agent_token", credential: "grokbot" });
+    expect((await authenticateMcp(rpc("ping", {}, TOKENS.evelyn))).agentId).toBe("evelyn");
+    // With no other credential configured, the setting still counts as configured.
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", "");
+    expect(await listTools(own)).toHaveLength(12);
+  });
+
+  it("skips a malformed or reused Grokbot hash without touching any other agent", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    for (const value of ["synthetic-raw-token-pasted-by-mistake", hashSecret(TOKENS.evelyn), hashSecret(LEGACY)]) {
+      vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", value);
+      await expect(authenticateMcp(rpc("ping", {}, "synthetic-raw-token-pasted-by-mistake"))).rejects.toMatchObject({ status: 401 });
+      expect((await authenticateMcp(rpc("ping", {}, TOKENS.evelyn))).agentId).toBe("evelyn");
+      expect((await authenticateMcp(rpc("ping", {}, LEGACY))).agentId).toBe("director-legacy");
+    }
   });
 
   it("refuses a token for a removed id and fails closed when one is left in the map", async () => {
