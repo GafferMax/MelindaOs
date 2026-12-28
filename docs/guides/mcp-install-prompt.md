@@ -5,7 +5,7 @@ Env names, paths and tools were read from the code on 2026-11-20.
 
 | Server | Code | Transport | Purpose |
 |---|---|---|---|
-| Dashboard MCP | `dashboard/app/api/mcp/route.ts`, `dashboard/lib/mcp/` | HTTP JSON-RPC at `/api/mcp` | 21 dashboard tools (documents, document edit proposals, schedules, Task Vault, Morning Brief, Warta, Medify; clinical handover, roster and incidents for the Director session only) |
+| Dashboard MCP | `dashboard/app/api/mcp/route.ts`, `dashboard/lib/mcp/` | HTTP JSON-RPC at `/api/mcp` | 21 dashboard tools (documents, document edit proposals, schedules, Task Vault, Morning Brief, Warta, Medify; clinical handover, roster and incidents for the Director session and `activepieces` only) |
 | Agent MCP (Python) | `runtime/src/melinda_agent_mcp/server.py` | stdio (default) or Streamable HTTP | knowledge base, repo file reads, bridge to dashboard and MAAF |
 | MAAF | `runtime/src/melinda_maaf/mcp_server.py` | Streamable HTTP at `/mcp` | 13 hospital tools behind the risk gateway (L1–L5) |
 
@@ -63,11 +63,12 @@ Context:
     MELINDAOS_MCP_TOKEN_HASH). Without a token only a Director login cookie is accepted.
   * Local file mode (MELINDAOS_DIRECTOR_STORE unset): no token needed.
   * The token decides the agent: an agent token from MELINDAOS_MCP_AGENT_TOKENS (katt, claude-duet,
-    company-docs, alice, evelyn, grokbot). A legacy per-bot or shared token runs as director-legacy.
+    company-docs, alice, evelyn, grokbot, activepieces). A legacy per-bot or shared token runs as director-legacy.
     tools/list shows only that agent's tools; see docs/security/PERMISSION_MATRIX.md. A legacy
     token's name (for example `grokbot`, or `shared`) is kept for logs, rate limits and audit rows,
     and keeps one bot's request_id and approvals apart from another's; it grants nothing.
-  * A token never writes directly. A write tool call needs a request_id; the first call returns
+  * No token except activepieces writes directly (activepieces runs its writes at once, still with a
+    request_id). A write tool call needs a request_id; the first call returns
     {status: "approval_required", approval_id}. The Director approves it in /director-review.
     Then repeat the identical call with approval_id added; it runs the reviewed arguments once.
     Any change to the arguments is refused. terbitkan_morning_brief and terbitkan_warta from a
@@ -98,7 +99,7 @@ Server side (operator): give each agent its own token in `MELINDAOS_MCP_AGENT_TO
 
 Diagnosing a 401: Vercel runtime logs carry `mcp_auth_rejected` with a `reason` (`missing`, `empty`, `format`, `mismatch`) and, for a mismatch, the first 8 hex characters of the presented token's SHA-256 (`fingerprint`). Compare it with the 8-character prefixes of the current hashes to tell a stale token from a wrong one. A successful token call logs `mcp_auth_ok` with the credential name.
 
-Client side (this laptop): Claude Code here is Claude Duet. Its raw token lives only in the Windows user env `MELINDAOS_CLAUDE_DUET_TOKEN`. The committed `.mcp.json` registers `melindaos-dashboard` with `${MELINDAOS_CLAUDE_DUET_TOKEN:-}` and hands the same token to `melindaos-agent` as `MELINDAOS_DASHBOARD_AGENT_TOKEN`, so Claude Code opened at the capsule root needs no prompt and is audited as `claude-duet`. Evelyn runs in Turnstone: the token is typed into the custom MCP connector on the computer she lives on (`Settings -> Computers -> <computer> -> Connected apps -> On this device`), server URL `https://melindaos.app/api/mcp`, sent as a bearer token. Grokbot (id `grokbot`): in the Grok Bot desktop app, `Connect apps -> Add a custom connector`, type `Remote HTTPS`, the same server URL, and an HTTP header `Authorization` with value `Bearer <token>`. Its hash goes in `MELINDAOS_MCP_GROKBOT_TOKEN_HASH`, so the write-only agent map stays untouched. For an agent on another machine, give it the token through its own env or secret store, never in chat or a file.
+Client side (this laptop): Claude Code here is Claude Duet. Its raw token lives only in the Windows user env `MELINDAOS_CLAUDE_DUET_TOKEN`. The committed `.mcp.json` registers `melindaos-dashboard` with `${MELINDAOS_CLAUDE_DUET_TOKEN:-}` and hands the same token to `melindaos-agent` as `MELINDAOS_DASHBOARD_AGENT_TOKEN`, so Claude Code opened at the capsule root needs no prompt and is audited as `claude-duet`. Evelyn runs in Turnstone: the token is typed into the custom MCP connector on the computer she lives on (`Settings -> Computers -> <computer> -> Connected apps -> On this device`), server URL `https://melindaos.app/api/mcp`, sent as a bearer token. Grokbot (id `grokbot`): in the Grok Bot desktop app, `Connect apps -> Add a custom connector`, type `Remote HTTPS`, the same server URL, and an HTTP header `Authorization` with value `Bearer <token>`. Its hash goes in `MELINDAOS_MCP_GROKBOT_TOKEN_HASH`, so the write-only agent map stays untouched. Activepieces (id `activepieces`): in the MCP Client piece's connection, or an agent's MCP server tool, the same server URL, transport `Streamable HTTP` and authentication `Bearer Token` (`Access Token` on an agent) holding the raw token without the word `Bearer`. It has full access: clinical tools, and writes without an approval. Its hash goes in `MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH`. For an agent on another machine, give it the token through its own env or secret store, never in chat or a file.
 
 ## Prompt 3 — Run the MAAF MCP (HTTP, operators only)
 
@@ -136,5 +137,5 @@ Rules:
 - **Store the hash, not the raw token**, on servers (`MELINDAOS_MCP_AGENT_TOKENS`, `MELINDAOS_MCP_TOKEN_HASHES`, `MELINDAOS_MCP_TOKEN_HASH`).
 - **One token per agent.** A shared token cannot be revoked for one bot without breaking the rest.
 - **Keep credentials separate**: the inbound MCP token is not the backend credential (`MAAF_GATEWAY_BEARER_FILE`).
-- **Clinical tools**: `baca_handover`, `baca_roster` and `baca_insiden` return patient names and record numbers typed on `/klinis`. Only the signed-in Director session reaches them; every token, including the old shared one, is refused (on branch `feat/melindaos-mcp-scoped-auth`; production still runs the shared identity until it is deployed). Each read writes one row to `melinda_private.clinical_reads`, and the read fails if that row cannot be written.
+- **Clinical tools**: `baca_handover`, `baca_roster` and `baca_insiden` return patient names and record numbers typed on `/klinis`. Only the signed-in Director session and, since 2026-12-28, the `activepieces` token reach them; every other token, including the old shared one, is refused (on branch `feat/melindaos-mcp-scoped-auth`; production still runs the shared identity until it is deployed). Each read writes one row to `melinda_private.clinical_reads`, and the read fails if that row cannot be written.
 - **Patient data**: `satusehat_patient_lookup` takes a NIK. Enable it only via the allowlist for an approved role.

@@ -8,7 +8,7 @@ import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, M
 import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
-const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1", grokbot: "synthetic-grokbot-token-1" } as const;
+const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1", grokbot: "synthetic-grokbot-token-1", activepieces: "synthetic-activepieces-token-1" } as const;
 const ROTATED_KATT = "synthetic-katt-token-2";
 const LEGACY = "synthetic-shared-legacy-token";
 const WRITE_TOOLS = ["simpan_jadwal", "ubah_status_tugas", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman"];
@@ -20,6 +20,7 @@ function agentTokensEnv() {
     "claude-duet": hashSecret(TOKENS["claude-duet"]),
     alice: hashSecret(TOKENS.alice),
     grokbot: hashSecret(TOKENS.grokbot),
+    activepieces: hashSecret(TOKENS.activepieces),
   });
 }
 
@@ -42,8 +43,8 @@ async function callTool(token: string, name: string, args: Record<string, unknow
 }
 
 describe("agent permission profiles", () => {
-  it("never give an external agent a clinical tool, and give Katt and Claude Duet no write tool", () => {
-    for (const agent of EXTERNAL_AGENT_IDS) for (const tool of CLINICAL_TOOLS) expect(agentMayUse(agent, tool), `${agent} ${tool}`).toBe(false);
+  it("give no external agent but Activepieces a clinical tool, and give Katt and Claude Duet no write tool", () => {
+    for (const agent of EXTERNAL_AGENT_IDS) for (const tool of CLINICAL_TOOLS) expect(agentMayUse(agent, tool), `${agent} ${tool}`).toBe(agent === "activepieces");
     for (const tool of WRITE_TOOLS) {
       expect(agentMayUse("katt", tool), tool).toBe(false);
       expect(agentMayUse("claude-duet", tool), tool).toBe(false);
@@ -94,6 +95,14 @@ describe("agent permission profiles", () => {
     ]);
     for (const tool of ["ubah_status_tugas", "buat_arahan"] as McpToolName[]) expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
     expect(grokbot?.medifySections).toEqual([]);
+  });
+
+  it("give Activepieces, and no other agent, every tool with full access", () => {
+    const activepieces = agentProfile("activepieces");
+    expect([...(activepieces?.tools ?? [])].sort()).toEqual([...MCP_CANONICAL_TOOLS].sort());
+    expect(activepieces?.medifySections).toEqual([...MEDIFY_SECTIONS]);
+    expect(EXTERNAL_AGENT_IDS.filter((id) => agentProfile(id)?.fullAccess)).toEqual(["activepieces"]);
+    expect(agentProfile("director-legacy")?.fullAccess).toBe(false);
   });
 
   it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
@@ -196,6 +205,21 @@ describe("/api/mcp with agent tokens", () => {
       const result = await callTool(TOKENS.grokbot, tool, { date: "2026-11-16" });
       expect(result.isError, tool).toBe(true);
       expect(result.text, tool).toMatch(/Akses ditolak/);
+    }
+  });
+
+  it("accepts Activepieces' token from its own setting, and a bad value there leaves Grokbot's setting working", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const own = "synthetic-activepieces-own-token";
+    const grok = "synthetic-grokbot-own-token";
+    vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", hashSecret(grok));
+    vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", hashSecret(own));
+    expect(await authenticateMcp(rpc("ping", {}, own))).toMatchObject({ agentId: "activepieces", mode: "agent_token", credential: "activepieces" });
+    expect(await listTools(own)).toHaveLength(21);
+    for (const value of ["not-a-hash", hashSecret(grok)]) {
+      vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", value);
+      await expect(authenticateMcp(rpc("ping", {}, own))).rejects.toMatchObject({ status: 401 });
+      expect((await authenticateMcp(rpc("ping", {}, grok))).agentId).toBe("grokbot");
     }
   });
 

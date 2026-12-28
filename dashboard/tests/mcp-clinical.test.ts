@@ -74,7 +74,16 @@ describe("clinical MCP read tools", () => {
     expect(result).toMatchObject({ status: "tidak_tersedia" });
   });
 
-  it.each(["director-legacy", "katt", "evelyn", "claude-duet", "alice"] as const)("refuses %s before reading anything", async (agentId) => {
+  it("answers the full-access Activepieces token and logs the read under its own name", async () => {
+    const { ctx, calls } = context({ rows: [handoverRow] });
+    const activepieces: McpAuthContext = { ...ctx, agentId: "activepieces", mode: "agent_token" };
+    expect(await executeMcpTool("baca_handover", { date: "2026-11-22" }, activepieces, NOW)).toMatchObject({ status: "ok", jumlah: 1 });
+    expect(calls[1]).toMatchObject({ command: "audit_read", args: { reader: "activepieces:agent_token:activepieces", count: 1 } });
+    const failing = context({ rows: [handoverRow], auditFails: true });
+    await expect(executeMcpTool("baca_handover", {}, { ...failing.ctx, agentId: "activepieces", mode: "agent_token" }, NOW)).rejects.toThrow(/data klinis tidak dikirim/);
+  });
+
+  it.each(["director-legacy", "katt", "evelyn", "claude-duet", "alice", "grokbot", "company-docs"] as const)("refuses %s before reading anything", async (agentId) => {
     const { ctx, calls, audits } = context({ rows: [handoverRow] });
     const mode = agentId === "director-legacy" ? "master_token" : "agent_token";
     for (const tool of ["baca_handover", "baca_roster", "baca_insiden"]) {
