@@ -492,16 +492,17 @@ async function safeInstructions(ctx: McpAuthContext, now: Date): Promise<BoardIn
 
 const tokenCaller = (ctx: McpAuthContext) => ctx.mode === "agent_token" || ctx.mode === "master_token";
 
-/** Knowledge a token may never list, search or read; only the Director session (and local file mode) sees it. */
+/** Knowledge hidden from tokens; only the Director session, local file mode and a `fullAccess` profile see it. */
 const TOKEN_HIDDEN_AUTHORITY = "L5_CLINICAL_ONLY";
 
 /**
- * The documents this caller may see. A token never gets an L5_CLINICAL_ONLY document, not even its title. A profile
+ * The documents this caller may see. A token without `fullAccess` never gets an L5_CLINICAL_ONLY document, not even its title. A profile
  * with a folder allow-list also misses every other path, and a credential or HR folder even when the allow-list matches.
  */
 function visibleDocuments(docs: KnowledgeDocument[], ctx: McpAuthContext): KnowledgeDocument[] {
-  const open = tokenCaller(ctx) ? docs.filter((doc) => doc.authorityLevel !== TOKEN_HIDDEN_AUTHORITY) : docs;
-  const scope = agentProfile(ctx.agentId)?.knowledgePaths;
+  const caller = agentProfile(ctx.agentId);
+  const open = tokenCaller(ctx) && !caller?.fullAccess ? docs.filter((doc) => doc.authorityLevel !== TOKEN_HIDDEN_AUTHORITY) : docs;
+  const scope = caller?.knowledgePaths;
   if (!scope) return open;
   return open.filter((doc) => knowledgePathAllowed(doc.path, scope));
 }
@@ -665,7 +666,8 @@ function mapStoreConflict(error: unknown, args: Record<string, unknown>): never 
 
 /**
  * Authorise, then run. Every caller, alias and direct call passes this one check; unknown names and agents are refused.
- * A token caller reaches a consequential tool only through a human approval bound to its exact request.
+ * A token caller reaches a consequential tool only through a human approval bound to its exact request, unless its profile
+ * has `fullAccess`. A document proposal is always queued: it only ever stores a request, so there is nothing to run directly.
  */
 export async function executeMcpTool(
   name: string,
@@ -678,7 +680,10 @@ export async function executeMcpTool(
     await recordAudit(ctx, { tool: tool ?? (name.replace(/[^A-Za-z0-9_.-]/g, "?").slice(0, 80) || "?"), authorization: "denied", execution: "not_run", verification: "not_applicable", detail: { reason: tool ? "profile" : "unknown_tool" } });
     throw new McpToolError(tool ? `Akses ditolak: agent '${ctx.agentId}' tidak diizinkan memakai '${name}'.` : `Tool '${name}' tidak ditemukan.`);
   }
-  if (CONSEQUENTIAL_TOOLS.has(tool) && tokenCaller(ctx)) return runApproved(tool, args, ctx, now);
+  if (CONSEQUENTIAL_TOOLS.has(tool) && tokenCaller(ctx)) {
+    const direct = agentProfile(ctx.agentId)?.fullAccess === true && tool !== "usulkan_edit_dokumen";
+    return direct ? runDirectWrite(tool, args, ctx, now) : runApproved(tool, args, ctx, now);
+  }
   let output: unknown;
   try {
     output = await runTool(tool, args, ctx, now);
@@ -688,6 +693,28 @@ export async function executeMcpTool(
   }
   const result = outcomeOf(tool, output);
   await recordAudit(ctx, { tool, authorization: "allowed", execution: result.execution, verification: result.verification, detail: result.summary });
+  return output;
+}
+
+/**
+ * A `fullAccess` token's write: no approval, so the audit is the only record of who changed what. The start row is written
+ * first and a write that cannot be recorded does not run. A request_id stays required, so a retried flow is traceable.
+ */
+async function runDirectWrite(tool: McpToolName, args: Record<string, unknown>, ctx: McpAuthContext, now: Date): Promise<unknown> {
+  const requestId = requestIdFor(args, ctx);
+  const entry = { tool, requestId, authorization: "allowed" as const };
+  if (ctx.config && !(await recordAudit(ctx, { ...entry, execution: "started", verification: "not_applicable" }))) {
+    throw new McpToolError("Jejak audit tidak dapat ditulis, jadi tool tidak dijalankan. Coba lagi nanti.");
+  }
+  let output: unknown;
+  try {
+    output = await runTool(tool, reviewArgs(args), ctx, now);
+  } catch (error) {
+    await recordAudit(ctx, { ...entry, execution: "failed", verification: "not_applicable", detail: { error: error instanceof McpToolError ? "rejected" : "error" } });
+    mapStoreConflict(error, args);
+  }
+  const result = outcomeOf(tool, output);
+  await recordAudit(ctx, { ...entry, execution: result.execution, verification: result.verification, detail: result.summary });
   return output;
 }
 

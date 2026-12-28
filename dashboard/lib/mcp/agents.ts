@@ -39,7 +39,7 @@ export const MCP_TOOL_ALIASES: Readonly<Record<string, McpToolName>> = {
   schedule_replace: "simpan_jadwal",
 };
 
-/** Tools that return patient names or record numbers: only the Director's own session reaches them. */
+/** Tools that return patient names or record numbers: only the Director's own session and a `fullAccess` profile reach them. */
 export const CLINICAL_TOOLS: readonly McpToolName[] = ["baca_handover", "baca_roster", "baca_insiden"];
 
 /**
@@ -77,8 +77,10 @@ export type McpAgentProfile = {
   readonly tools: ReadonlySet<McpToolName>;
   /** Null keeps the pre-section Medify view. An empty list means `baca_medify` is not in the profile. */
   readonly medifySections: readonly MedifySection[] | null;
-  /** Null means no extra path limit (L5 is still hidden from every token). No current profile sets one. */
+  /** Null means no extra path limit (L5 is still hidden from every token without `fullAccess`). No current profile sets one. */
   readonly knowledgePaths: readonly string[] | null;
+  /** A token that reads L5 clinical documents and writes without a Director approval. Only by the Director's own decision. */
+  readonly fullAccess: boolean;
 };
 
 const ADMIN_READ: McpToolName[] = ["agent_overview", "baca_jadwal", "baca_jadwal_struktural", "baca_task_vault", "baca_tugas", "baca_morning_brief", "baca_warta"];
@@ -92,13 +94,14 @@ const profile = (
   id: McpAgentId,
   label: string,
   tools: readonly McpToolName[],
-  options?: { medifySections?: readonly MedifySection[] | null; knowledgePaths?: readonly string[] | null },
+  options?: { medifySections?: readonly MedifySection[] | null; knowledgePaths?: readonly string[] | null; fullAccess?: boolean },
 ): McpAgentProfile => ({
   id,
   label,
   tools: new Set(tools),
   medifySections: options?.medifySections === undefined ? null : options.medifySections,
   knowledgePaths: options?.knowledgePaths ?? null,
+  fullAccess: options?.fullAccess ?? false,
 });
 
 const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
@@ -116,9 +119,9 @@ const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
   // Grokbot (xAI): non-clinical reads and two proposals, a task status and a new directive. No Medify and no publishing,
   // schedule or document write: the Director chose this scope on 2026-12-27.
   grokbot: profile("grokbot", "Grokbot (baca, usulkan status tugas dan arahan)", [...ADMIN_READ, ...KNOWLEDGE_READ, "ubah_status_tugas", "buat_arahan"], { medifySections: [] }),
-  // Activepieces (automation flows): the Director asked for full access on 2026-12-28, so it holds every tool a token may
-  // hold, the same scope as Evelyn. Writes still queue an approval and the clinical tools stay with the Director session.
-  activepieces: profile("activepieces", "Activepieces (otomasi, akses penuh token, tulis lewat persetujuan)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)), { medifySections: EXEC_MEDIFY }),
+  // Activepieces (automation flows): on 2026-12-28 the Director chose full access, including the clinical tools with named
+  // patients and writes that run without an approval. Every call is still audited; see `runDirectWrite` in tools.ts.
+  activepieces: profile("activepieces", "Activepieces (otomasi, akses penuh, tulis langsung)", ALL_TOOLS, { medifySections: EXEC_MEDIFY, fullAccess: true }),
   "director-legacy": profile("director-legacy", "Token bersama lama (migrasi)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool))),
   // A proposal is queued only from a token, so the session and local mode do not list it.
   director: profile("director", "Sesi Direktur", ALL_TOOLS.filter((tool) => tool !== "usulkan_edit_dokumen")),

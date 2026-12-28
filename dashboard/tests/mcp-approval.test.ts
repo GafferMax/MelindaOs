@@ -463,6 +463,38 @@ describe("approval-gated MCP writes", () => {
     expect(approval?.args).toMatchObject({ teks_usulan: args.teks_usulan });
   });
 
+  it("runs a full-access token's write at once, between a start and an outcome audit row", async () => {
+    const store = gateStore();
+    const ctx: McpAuthContext = { agentId: "activepieces", mode: "agent_token", credential: "activepieces", config: store.config };
+    const args = { itemTitle: "Arahan sintetis", action: "assign", pic: ["Staf"], request_id: "flow-run-0001" };
+    await expect(executeMcpTool("buat_arahan", args, ctx, now)).resolves.toMatchObject({ status: "stored", replayed: false });
+    expect(store.approvals.size).toBe(0);
+    expect(store.events).toEqual(["audit:allowed/started", "create", "audit:allowed/ok"]);
+    expect(store.audits[1]).toMatchObject({ agentId: "activepieces", tool: "buat_arahan", requestId: "activepieces-flow-run-0001" });
+    // A retried flow run answers with the first row; the same id with other content is refused.
+    await expect(executeMcpTool("buat_arahan", { ...args, approval_id: "" }, ctx, now)).resolves.toMatchObject({ replayed: true });
+    await expect(executeMcpTool("buat_arahan", { ...args, itemTitle: "Lain" }, ctx, now)).rejects.toThrow(/request_id ini sudah dipakai/);
+    expect(store.creates()).toBe(1);
+  });
+
+  it("keeps the other guards on a full-access token", async () => {
+    const store = gateStore();
+    const ctx: McpAuthContext = { agentId: "activepieces", mode: "agent_token", config: store.config };
+    await expect(executeMcpTool("buat_arahan", { itemTitle: "Arahan", action: "assign", pic: ["Staf"] }, ctx, now)).rejects.toThrow(/request_id/);
+    await expect(executeMcpTool("buat_arahan", { itemTitle: "Arahan", action: "assign", note: "[EKSEKUTIF] tutup", pic: ["Staf"], request_id: "flow-run-0002" }, ctx, now)).rejects.toThrow(/EKSEKUTIF/);
+    await expect(executeMcpTool("buat_arahan", { itemTitle: "Hubungi pasien NIK 3571\u200b012345678901", action: "assign", pic: ["Staf"], request_id: "flow-run-0003" }, ctx, now)).rejects.toThrow(/data pasien/);
+    const proposal = { path: "knowledge/01_HOSPITAL/sintetis/operasional.md", teks_usulan: "Isi", alasan: "Uji", request_id: "flow-run-0004" };
+    await expect(executeMcpTool("usulkan_edit_dokumen", proposal, ctx, now)).resolves.toMatchObject({ status: "approval_required" });
+    expect(store.creates()).toBe(0);
+  });
+
+  it("does not run a full-access write whose audit row cannot be written", async () => {
+    const store = gateStore({ failAudit: true });
+    const ctx: McpAuthContext = { agentId: "activepieces", mode: "agent_token", config: store.config };
+    await expect(executeMcpTool("buat_arahan", { itemTitle: "Arahan", action: "assign", pic: ["Staf"], request_id: "flow-run-0005" }, ctx, now)).rejects.toThrow(/Jejak audit/);
+    expect(store.creates()).toBe(0);
+  });
+
   it("lets the Director session write directly and still audits it", async () => {
     const store = gateStore();
     const ctx: McpAuthContext = { agentId: "director", mode: "director_session", config: store.config };

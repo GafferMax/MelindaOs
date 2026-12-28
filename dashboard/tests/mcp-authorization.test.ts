@@ -43,8 +43,8 @@ async function callTool(token: string, name: string, args: Record<string, unknow
 }
 
 describe("agent permission profiles", () => {
-  it("never give an external agent a clinical tool, and give Katt and Claude Duet no write tool", () => {
-    for (const agent of EXTERNAL_AGENT_IDS) for (const tool of CLINICAL_TOOLS) expect(agentMayUse(agent, tool), `${agent} ${tool}`).toBe(false);
+  it("give no external agent but Activepieces a clinical tool, and give Katt and Claude Duet no write tool", () => {
+    for (const agent of EXTERNAL_AGENT_IDS) for (const tool of CLINICAL_TOOLS) expect(agentMayUse(agent, tool), `${agent} ${tool}`).toBe(agent === "activepieces");
     for (const tool of WRITE_TOOLS) {
       expect(agentMayUse("katt", tool), tool).toBe(false);
       expect(agentMayUse("claude-duet", tool), tool).toBe(false);
@@ -97,14 +97,12 @@ describe("agent permission profiles", () => {
     expect(grokbot?.medifySections).toEqual([]);
   });
 
-  it("give Activepieces every tool except the clinical ones, with each write behind an approval", () => {
+  it("give Activepieces, and no other agent, every tool with full access", () => {
     const activepieces = agentProfile("activepieces");
-    const expected = MCP_CANONICAL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool));
-    expect([...(activepieces?.tools ?? [])].sort()).toEqual([...expected].sort());
-    const reads = expected.filter((tool) => !CONSEQUENTIAL_TOOLS.has(tool));
-    expect(reads.every((tool) => tool === "agent_overview" || /^(baca|cari|daftar)_/.test(tool)), reads.join(", ")).toBe(true);
+    expect([...(activepieces?.tools ?? [])].sort()).toEqual([...MCP_CANONICAL_TOOLS].sort());
     expect(activepieces?.medifySections).toEqual([...MEDIFY_SECTIONS]);
-    expect(activepieces?.knowledgePaths).toBeNull();
+    expect(EXTERNAL_AGENT_IDS.filter((id) => agentProfile(id)?.fullAccess)).toEqual(["activepieces"]);
+    expect(agentProfile("director-legacy")?.fullAccess).toBe(false);
   });
 
   it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
@@ -217,12 +215,7 @@ describe("/api/mcp with agent tokens", () => {
     vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", hashSecret(grok));
     vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", hashSecret(own));
     expect(await authenticateMcp(rpc("ping", {}, own))).toMatchObject({ agentId: "activepieces", mode: "agent_token", credential: "activepieces" });
-    const listed = await listTools(own);
-    expect(listed).toHaveLength(18);
-    for (const tool of CLINICAL_TOOLS) {
-      expect(listed, tool).not.toContain(tool);
-      expect((await callTool(own, tool, { date: "2026-11-16" })).text, tool).toMatch(/Akses ditolak/);
-    }
+    expect(await listTools(own)).toHaveLength(21);
     for (const value of ["not-a-hash", hashSecret(grok)]) {
       vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", value);
       await expect(authenticateMcp(rpc("ping", {}, own))).rejects.toMatchObject({ status: 401 });
