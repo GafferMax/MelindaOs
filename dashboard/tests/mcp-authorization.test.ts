@@ -8,7 +8,7 @@ import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, M
 import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
-const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1", grokbot: "synthetic-grokbot-token-1" } as const;
+const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1", grokbot: "synthetic-grokbot-token-1", activepieces: "synthetic-activepieces-token-1" } as const;
 const ROTATED_KATT = "synthetic-katt-token-2";
 const LEGACY = "synthetic-shared-legacy-token";
 const WRITE_TOOLS = ["simpan_jadwal", "ubah_status_tugas", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman"];
@@ -20,6 +20,7 @@ function agentTokensEnv() {
     "claude-duet": hashSecret(TOKENS["claude-duet"]),
     alice: hashSecret(TOKENS.alice),
     grokbot: hashSecret(TOKENS.grokbot),
+    activepieces: hashSecret(TOKENS.activepieces),
   });
 }
 
@@ -94,6 +95,16 @@ describe("agent permission profiles", () => {
     ]);
     for (const tool of ["ubah_status_tugas", "buat_arahan"] as McpToolName[]) expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
     expect(grokbot?.medifySections).toEqual([]);
+  });
+
+  it("give Activepieces every tool except the clinical ones, with each write behind an approval", () => {
+    const activepieces = agentProfile("activepieces");
+    const expected = MCP_CANONICAL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool));
+    expect([...(activepieces?.tools ?? [])].sort()).toEqual([...expected].sort());
+    const reads = expected.filter((tool) => !CONSEQUENTIAL_TOOLS.has(tool));
+    expect(reads.every((tool) => tool === "agent_overview" || /^(baca|cari|daftar)_/.test(tool)), reads.join(", ")).toBe(true);
+    expect(activepieces?.medifySections).toEqual([...MEDIFY_SECTIONS]);
+    expect(activepieces?.knowledgePaths).toBeNull();
   });
 
   it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
@@ -196,6 +207,26 @@ describe("/api/mcp with agent tokens", () => {
       const result = await callTool(TOKENS.grokbot, tool, { date: "2026-11-16" });
       expect(result.isError, tool).toBe(true);
       expect(result.text, tool).toMatch(/Akses ditolak/);
+    }
+  });
+
+  it("accepts Activepieces' token from its own setting, and a bad value there leaves Grokbot's setting working", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const own = "synthetic-activepieces-own-token";
+    const grok = "synthetic-grokbot-own-token";
+    vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", hashSecret(grok));
+    vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", hashSecret(own));
+    expect(await authenticateMcp(rpc("ping", {}, own))).toMatchObject({ agentId: "activepieces", mode: "agent_token", credential: "activepieces" });
+    const listed = await listTools(own);
+    expect(listed).toHaveLength(18);
+    for (const tool of CLINICAL_TOOLS) {
+      expect(listed, tool).not.toContain(tool);
+      expect((await callTool(own, tool, { date: "2026-11-16" })).text, tool).toMatch(/Akses ditolak/);
+    }
+    for (const value of ["not-a-hash", hashSecret(grok)]) {
+      vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", value);
+      await expect(authenticateMcp(rpc("ping", {}, own))).rejects.toMatchObject({ status: 401 });
+      expect((await authenticateMcp(rpc("ping", {}, grok))).agentId).toBe("grokbot");
     }
   });
 
