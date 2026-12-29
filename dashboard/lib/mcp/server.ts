@@ -1,7 +1,8 @@
 import { DirectorApiError, jsonResponse, rateLimit, readBoundedJson } from "../director/director-api";
 import { logError } from "../log";
-import { agentMayUse, agentProfile } from "./agents";
+import { agentMayUse, agentProfile, canonicalTool } from "./agents";
 import { authenticateMcp, credentialOf, type McpAuthContext } from "./auth";
+import { CONSEQUENTIAL_TOOLS } from "./gate";
 import { mcpChallenge } from "./oauth";
 import { executeMcpTool, MCP_ICONS, MCP_LOGO_URL, MCP_TOOLS, McpToolError } from "./tools";
 
@@ -27,7 +28,13 @@ type JsonRpcRequest = {
   params?: unknown;
 };
 
-const visibleTools = (ctx: McpAuthContext) => MCP_TOOLS.filter((tool) => agentMayUse(ctx.agentId, tool.name));
+/** ChatGPT treats a tool without `readOnlyHint` as a write and asks before every call, so each listed tool states it. */
+const isReadTool = (name: string) => {
+  const tool = canonicalTool(name);
+  return tool !== null && !CONSEQUENTIAL_TOOLS.has(tool);
+};
+const visibleTools = (ctx: McpAuthContext) =>
+  MCP_TOOLS.filter((tool) => agentMayUse(ctx.agentId, tool.name)).map((tool) => ({ ...tool, annotations: { readOnlyHint: isReadTool(tool.name) } }));
 
 function rpcResult(id: JsonRpcId, result: unknown) {
   return { jsonrpc: "2.0" as const, id, result };

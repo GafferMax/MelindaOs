@@ -52,6 +52,13 @@ describe("agent permission profiles", () => {
     expect(agentMayUse("katt", "simpan_jadwal")).toBe(false);
   });
 
+  it("give Atlas every non-clinical read, no write, and no static token", () => {
+    const reads = MCP_CANONICAL_TOOLS.filter((tool) => !CONSEQUENTIAL_TOOLS.has(tool) && !CLINICAL_TOOLS.includes(tool));
+    expect([...agentProfile("atlas")!.tools].sort()).toEqual([...reads].sort());
+    expect(agentProfile("atlas")).toMatchObject({ fullAccess: false, medifySections: MEDIFY_SECTIONS });
+    expect(() => parseAgentTokenHashes(JSON.stringify({ atlas: "a".repeat(64) }))).toThrow(McpAgentConfigError);
+  });
+
   it("know none of the removed ids", () => {
     const removed = ["retired-agent", "grok-ops", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
     for (const id of removed) {

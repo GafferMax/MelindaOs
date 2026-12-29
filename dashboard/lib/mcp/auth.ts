@@ -9,11 +9,11 @@ import {
 } from "../director/director-auth";
 import { logError, logInfo } from "../log";
 import { McpAgentConfigError, parseAgentTokenHashes, type ExternalAgentId, type McpAgentId } from "./agents";
-import { isOAuthAccessToken, OAUTH_AGENT, OAUTH_CREDENTIAL, oauthSettings, verifyAccessToken } from "./oauth";
+import { isOAuthAccessToken, OAUTH_CLIENTS, oauthSettings, verifyAccessToken } from "./oauth";
 
 /**
  * agent_token: an agent's own token (MELINDAOS_MCP_AGENT_TOKENS, or its own setting in OWN_HASH_SETTINGS), or an
- * OAuth access token from `lib/mcp/oauth.ts` (credential `claude-oauth`, always the claude-duet profile).
+ * OAuth access token from `lib/mcp/oauth.ts` (Claude as `claude-duet`, ChatGPT as `atlas`; both read-only).
  * master_token: a legacy credential, either the old shared token or a per-bot token from MELINDAOS_MCP_TOKEN_HASHES,
  * all of which run as `director-legacy`.
  */
@@ -42,7 +42,7 @@ export function isBotCredential(ctx: McpAuthContext): boolean {
 }
 
 /** Credential names the server assigns itself. */
-const RESERVED_CREDENTIALS = new Set<string>(["shared", "director", "local", OAUTH_CREDENTIAL]);
+const RESERVED_CREDENTIALS = new Set<string>(["shared", "director", "local", ...Object.values(OAUTH_CLIENTS).map((client) => client.credential)]);
 const CREDENTIAL_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 const CONFIG_INVALID = "Konfigurasi kredensial agent MCP tidak valid.";
@@ -149,14 +149,15 @@ export async function authenticateMcp(request: Request): Promise<McpAuthContext>
     }
     const supplied = authorization.slice(7).trim();
     if (!supplied) rejectAuth("empty", "Token MCP kosong.");
-    // An OAuth access token (claude.ai custom connector) is checked on its own, before the static token maps, so a
-    // broken static map never locks out the connector. It always runs as the read-only claude-duet profile, as a token
-    // caller: no clinical document, no write without an approval.
+    // An OAuth access token (Claude or ChatGPT connector) is checked on its own, before the static token maps, so a
+    // broken static map never locks out the connector. It runs as the read-only profile of the app the
+    // Director approved, as a token caller: no clinical document, no write without an approval.
     if (isOAuthAccessToken(supplied)) {
       const settings = oauthSettings();
-      if (!settings || !verifyAccessToken(settings, supplied)) rejectAuth("oauth", "Token OAuth MCP tidak valid atau kedaluwarsa.", supplied);
-      logInfo("mcp_auth_ok", { credential: OAUTH_CREDENTIAL });
-      return { agentId: OAUTH_AGENT, mode: "agent_token", credential: OAUTH_CREDENTIAL, config: settings.config };
+      const client = settings && verifyAccessToken(settings, supplied);
+      if (!settings || !client) rejectAuth("oauth", "Token OAuth MCP tidak valid atau kedaluwarsa.", supplied);
+      logInfo("mcp_auth_ok", { credential: client.credential });
+      return { agentId: client.agent, mode: "agent_token", credential: client.credential, config: settings.config };
     }
     const legacyHash = configuredTokenHash();
     const bots = botTokenHashes();

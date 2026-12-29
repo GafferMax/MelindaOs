@@ -14,6 +14,7 @@ import nextConfig from "@/next.config";
 
 const ORIGIN = "https://synthetic.example";
 const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+const CHATGPT_CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect";
 const SALT = "00112233445566778899aabbccddeeff";
 const PASSCODE = "synthetic-test-passcode";
 const OAUTH_SECRET = "synthetic-oauth-signing-value-for-tests-0001";
@@ -114,26 +115,26 @@ function refreshGrant(rotating: string, clientId: string) {
   return tokenRequest({ grant_type: "refresh_token", refresh_token: rotating, client_id: clientId });
 }
 
-function rpc(method: string, bearer?: string) {
+function rpc(method: string, bearer?: string, params: unknown = {}) {
   return new Request(`${ORIGIN}/api/mcp`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: {} }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
 }
 
 /** Register, approve as the Director and trade the code: returns the client and the first token pair. */
-async function grant() {
-  const clientId = ((await (await registerClient()).json()) as { client_id: string }).client_id;
-  const page = await (await authorizeGet(new Request(authorizeUrl(clientId)))).text();
+async function grant(redirectUri = CALLBACK) {
+  const clientId = ((await (await registerClient([redirectUri])).json()) as { client_id: string }).client_id;
+  const page = await (await authorizeGet(new Request(authorizeUrl(clientId, { redirect_uri: redirectUri })))).text();
   const cookie = await directorCookie();
   const approved = await consent(hiddenRequest(page), "allow", { Cookie: cookie, Origin: ORIGIN });
   const callback = returnUrl(await approved.text());
   const code = callback.searchParams.get("code")!;
-  const exchange = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: clientId, code_verifier: VERIFIER });
+  const exchange = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, code_verifier: VERIFIER });
   expect(exchange.status).toBe(200);
   const tokens = (await exchange.json()) as { access_token: string; refresh_token: string; token_type: string; expires_in: number; scope: string };
-  return { clientId, code, callback, tokens };
+  return { clientId, code, callback, tokens, page };
 }
 
 describe("MCP OAuth for the claude.ai connector", () => {
@@ -208,13 +209,18 @@ describe("MCP OAuth for the claude.ai connector", () => {
     );
   });
 
-  it("registers only Claude's own callback addresses", async () => {
+  it("registers only Claude's and ChatGPT's own callback addresses", async () => {
     expect(allowedRedirectUri(CALLBACK)).toBe(CALLBACK);
     expect(allowedRedirectUri("http://localhost:43123/callback")).toBe("http://localhost:43123/callback");
     expect(allowedRedirectUri("http://127.0.0.1:5000/callback")).toBe("http://127.0.0.1:5000/callback");
     for (const bad of ["https://attacker.example/api/mcp/auth_callback", "http://localhost:43123/other", "http://evil.localhost/callback", "https://claude.ai/api/mcp/auth_callback?x=1", 42]) {
       expect(allowedRedirectUri(bad)).toBeNull();
     }
+    for (const good of [CHATGPT_CALLBACK, "https://chatgpt.com/connector/oauth/abc_DEF-123"]) expect(allowedRedirectUri(good)).toBe(good);
+    for (const bad of ["https://chatgpt.com/connector/oauth/", "https://chatgpt.com/connector/oauth/a/b", "https://chatgpt.com/connector/oauth/a?x=1", "https://chatgpt.com.attacker.example/connector/oauth/a", `${CHATGPT_CALLBACK}/x`, "http://chatgpt.com/connector/oauth/a"]) {
+      expect(allowedRedirectUri(bad), bad).toBeNull();
+    }
+    expect((await registerClient([CALLBACK, CHATGPT_CALLBACK])).status).toBe(400);
     const refused = await registerClient(["https://attacker.example/callback"]);
     expect(refused.status).toBe(400);
     expect(await refused.json()).toMatchObject({ error: "invalid_redirect_uri" });
@@ -250,6 +256,28 @@ describe("MCP OAuth for the claude.ai connector", () => {
     expect((await mcpPost(rpc("ping", next.access_token))).status).toBe(200);
     const replay = await refreshGrant(tokens.refresh_token, clientId);
     expect(await replay.json()).toMatchObject({ error: "invalid_grant" });
+  });
+
+  it("runs a ChatGPT grant as Atlas, before and after a refresh: reads only, marked as reads, writes and clinical refused", async () => {
+    for (const redirectUri of [CHATGPT_CALLBACK, "https://chatgpt.com/connector/oauth/abc_DEF-123"]) {
+      const { clientId, callback, tokens, page } = await grant(redirectUri);
+      expect(callback.origin + callback.pathname).toBe(redirectUri);
+      // The registered name is "Claude"; the page must still name the app the code goes to.
+      expect(page).toContain("Izinkan ChatGPT (Atlas) membaca MelindaOS?");
+      const next = (await (await refreshGrant(tokens.refresh_token, clientId)).json()) as { access_token: string };
+      for (const bearer of [tokens.access_token, next.access_token]) {
+        const ready = await (await mcpGet(new Request(`${ORIGIN}/api/mcp`, { headers: { Authorization: `Bearer ${bearer}` } }))).json();
+        expect(ready).toMatchObject({ agentId: "atlas", authMode: "agent_token", credential: "chatgpt-oauth" });
+        const listed = (await (await mcpPost(rpc("tools/list", bearer))).json()) as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } };
+        expect(listed.result.tools).toHaveLength(11);
+        for (const tool of listed.result.tools) expect(tool.annotations, tool.name).toEqual({ readOnlyHint: true });
+        for (const name of [...CLINICAL_TOOLS, ...CONSEQUENTIAL_TOOLS, "schedule_replace"]) {
+          const reply = (await (await mcpPost(rpc("tools/call", bearer, { name, arguments: {} }))).json()) as { result: { isError: boolean; content: { text: string }[] } };
+          expect(reply.result.isError, name).toBe(true);
+          expect(reply.result.content[0].text, name).toContain("Akses ditolak");
+        }
+      }
+    }
   });
 
   it("refuses a wrong PKCE verifier, another client's code and an unknown grant", async () => {

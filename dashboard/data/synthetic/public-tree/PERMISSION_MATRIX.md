@@ -2,7 +2,7 @@
 
 Dashboard MCP is `POST /api/mcp` (`dashboard/lib/mcp/`). Default deny: an agent can call only the tools on its profile, and an unknown agent id can call none. Clinical tools stay on the Director's own session, with one exception: `activepieces`. This file is the matrix the root README points at.
 
-The claude.ai custom connector signs in with OAuth and always runs as the read-only `claude-duet` profile (credential `claude-oauth`); see [`docs/guides/claude-connector-oauth.md`](../guides/claude-connector-oauth.md).
+The claude.ai and ChatGPT custom connectors sign in with OAuth. The app's callback URL decides the profile: Claude always runs as the read-only `claude-duet` (credential `claude-oauth`), ChatGPT always as the read-only `atlas` (credential `chatgpt-oauth`). See [`docs/guides/claude-connector-oauth.md`](../guides/claude-connector-oauth.md) and [`docs/guides/chatgpt-atlas-connector.md`](../guides/chatgpt-atlas-connector.md).
 
 ## Identities
 
@@ -15,6 +15,7 @@ The claude.ai custom connector signs in with OAuth and always runs as the read-o
 | `evelyn` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
 | `grokbot` | admin reads (including `baca_jadwal`), knowledge | `ubah_status_tugas`, `buat_arahan` | no | no |
 | `activepieces` | every read, including Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman` run directly, without an approval; `usulkan_edit_dokumen` still queues a proposal | yes, and L5 documents | section view (all aggregate sections) |
+| `atlas` (ChatGPT, OAuth only, no static token) | overview, knowledge, schedule, structural schedule, task vault, tasks, morning brief, warta, Medify | none | no | section view (all aggregate sections) |
 | `director-legacy` | every non-clinical tool | all of those writes, after approval | no | legacy unsectioned view |
 | `director` | all tools | direct (signed-in session) | yes | legacy unsectioned view |
 

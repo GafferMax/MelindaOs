@@ -68,8 +68,8 @@ export type MedifySection = (typeof MEDIFY_SECTIONS)[number];
 export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "evelyn", "grokbot", "activepieces"] as const;
 export type ExternalAgentId = (typeof EXTERNAL_AGENT_IDS)[number];
 
-/** director: signed-in Director session; director-legacy: the old shared token; local-file: unprotected local mode. */
-export type McpAgentId = ExternalAgentId | "director" | "director-legacy" | "local-file";
+/** atlas: ChatGPT, only through OAuth (no static token); director: signed-in Director session; director-legacy: the old shared token; local-file: unprotected local mode. */
+export type McpAgentId = ExternalAgentId | "atlas" | "director" | "director-legacy" | "local-file";
 
 export type McpAgentProfile = {
   readonly id: McpAgentId;
@@ -122,6 +122,10 @@ const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
   // Activepieces (automation flows): on 2026-12-28 the Director chose full access, including the clinical tools with named
   // patients and writes that run without an approval. Every call is still audited; see `runDirectWrite` in tools.ts.
   activepieces: profile("activepieces", "Activepieces (otomasi, akses penuh, tulis langsung)", ALL_TOOLS, { medifySections: EXEC_MEDIFY, fullAccess: true }),
+  // Atlas (ChatGPT): every non-clinical read and no write, not even a proposal. ChatGPT cannot send a static token, so this
+  // id is not in EXTERNAL_AGENT_IDS; only an OAuth grant with a ChatGPT callback runs as it (lib/mcp/oauth.ts). Listed by
+  // name, so a tool added later is not granted on its own.
+  atlas: profile("atlas", "Atlas (ChatGPT, baca saja)", [...ADMIN_READ, ...KNOWLEDGE_READ, "baca_medify"], { medifySections: EXEC_MEDIFY }),
   "director-legacy": profile("director-legacy", "Token bersama lama (migrasi)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool))),
   // A proposal is queued only from a token, so the session and local mode do not list it.
   director: profile("director", "Sesi Direktur", ALL_TOOLS.filter((tool) => tool !== "usulkan_edit_dokumen")),

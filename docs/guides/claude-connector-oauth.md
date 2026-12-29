@@ -32,7 +32,7 @@ Tidak ada migrasi database. Kode sekali pakai dan refresh token memakai perintah
 ## Masa berlaku dan pencabutan
 
 - Access token berlaku 1 jam, refresh token 24 jam, dan setiap refresh token hanya bisa dipakai sekali. Jika connector tidak dipakai lebih dari sehari, Claude meminta persetujuan lagi. Batas 24 jam ini mengikuti umur bucket `rate_limit` (dihapus setelah satu hari), supaya refresh token lama tidak bisa dipakai ulang.
-- Mencabut semua akses: ganti `MELINDAOS_MCP_OAUTH_SECRET` lalu deploy ulang. Mengganti passcode Direktur juga mengakhiri semua akses.
+- Mencabut semua akses (Claude dan ChatGPT sekaligus): ganti `MELINDAOS_MCP_OAUTH_SECRET` lalu deploy ulang. Mengganti passcode Direktur juga mengakhiri semua akses.
 
 ## Cara kerjanya
 
@@ -41,7 +41,7 @@ Tidak ada migrasi database. Kode sekali pakai dan refresh token memakai perintah
 | Tantangan 401 dari `/api/mcp` | `WWW-Authenticate: Bearer resource_metadata=".../api/oauth/protected-resource"` |
 | Metadata resource (RFC 9728) | `/api/oauth/protected-resource`, juga `/.well-known/oauth-protected-resource` |
 | Metadata server (RFC 8414) | `/api/oauth/server-metadata`, juga `/.well-known/oauth-authorization-server` |
-| Pendaftaran klien (RFC 7591) | `POST /api/oauth/register`, hanya callback `https://claude.ai/api/mcp/auth_callback` atau loopback `http://localhost:<port>/callback` atau `http://127.0.0.1:<port>/callback` |
+| Pendaftaran klien (RFC 7591) | `POST /api/oauth/register`, hanya callback `https://claude.ai/api/mcp/auth_callback`, callback ChatGPT (lihat [panduan Atlas](chatgpt-atlas-connector.md)), atau loopback `http://localhost:<port>/callback` atau `http://127.0.0.1:<port>/callback` |
 | Persetujuan | `GET /api/oauth/authorize` (halaman), `POST /api/oauth/authorize` (sesi Direktur + form dari origin yang sama) |
 | Token | `POST /api/oauth/token`, `authorization_code` dengan PKCE S256 dan `refresh_token` |
 
