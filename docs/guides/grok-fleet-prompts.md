@@ -4,7 +4,7 @@ Sumber: paket Melinda Agentic Hospital OS 2026-09-07 (`agents/*.md`, `specialist
 
 > **Status 2026-12-23.** Identitas bersama `grok-ops` telah dihapus dari kode (`dashboard/lib/mcp/agents.ts`) pada 2026-12-23 (tokennya sudah dicabut dari produksi pada 2026-12-03). Isi prompt di bawah disimpan sebagai arsip historis.
 >
-> Sepuluh bot Ops (`mel-exec-ops` … `mel-media-ops`) dihapus dari kode pada 2026-12-19. Koordinasi eksekutif dan pengajuan tulis dipegang Evelyn (`evelyn`, Turnstone). Matriks: [`docs/security/PERMISSION_MATRIX.md`](../security/PERMISSION_MATRIX.md). Jangan menempel token di prompt mana pun.
+> Sepuluh bot Ops (`mel-exec-ops` … `mel-media-ops`) dihapus dari kode pada 2026-12-19. Akses Evelyn (`evelyn`, Turnstone) dicabut pada 2026-12-29; penyebutan Evelyn di bawah bersifat historis. Matriks: [`docs/security/PERMISSION_MATRIX.md`](../security/PERMISSION_MATRIX.md). Jangan menempel token di prompt mana pun.
 
 ## Catatan untuk Direktur sebelum memasang
 

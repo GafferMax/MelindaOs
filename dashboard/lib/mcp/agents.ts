@@ -39,7 +39,7 @@ export const MCP_TOOL_ALIASES: Readonly<Record<string, McpToolName>> = {
   schedule_replace: "simpan_jadwal",
 };
 
-/** Tools that return patient names or record numbers: only the Director's own session and a `fullAccess` profile reach them. */
+/** Tools that return patient names or record numbers: only the Director's own session reaches them. */
 export const CLINICAL_TOOLS: readonly McpToolName[] = ["baca_handover", "baca_roster", "baca_insiden"];
 
 /**
@@ -65,8 +65,15 @@ export const MEDIFY_SECTIONS = [
 export type MedifySection = (typeof MEDIFY_SECTIONS)[number];
 
 /** Agents with their own token. */
-export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "evelyn", "grokbot", "activepieces"] as const;
+export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "grokbot"] as const;
 export type ExternalAgentId = (typeof EXTERNAL_AGENT_IDS)[number];
+
+/**
+ * Agents the Director cut off on 2026-12-29. They have no profile. MELINDAOS_MCP_AGENT_TOKENS is write-only in Vercel, so a
+ * hash may still sit there under one of these ids: it is checked like any other and then dropped, so that token gets a 401
+ * while the other agents keep working. Take an id out of this list once the setting no longer names it.
+ */
+export const REVOKED_AGENT_IDS = ["evelyn", "activepieces"] as const;
 
 /** atlas: ChatGPT and jesse: Gemini, both only through OAuth (no static token); director: signed-in Director session; director-legacy: the old shared token; local-file: unprotected local mode. */
 export type McpAgentId = ExternalAgentId | "atlas" | "jesse" | "director" | "director-legacy" | "local-file";
@@ -77,10 +84,8 @@ export type McpAgentProfile = {
   readonly tools: ReadonlySet<McpToolName>;
   /** Null keeps the pre-section Medify view. An empty list means `baca_medify` is not in the profile. */
   readonly medifySections: readonly MedifySection[] | null;
-  /** Null means no extra path limit (L5 is still hidden from every token without `fullAccess`). No current profile sets one. */
+  /** Null means no extra path limit (L5 is still hidden from every token). No current profile sets one. */
   readonly knowledgePaths: readonly string[] | null;
-  /** A token that reads L5 clinical documents and writes without a Director approval. Only by the Director's own decision. */
-  readonly fullAccess: boolean;
 };
 
 const ADMIN_READ: McpToolName[] = ["agent_overview", "baca_jadwal", "baca_jadwal_struktural", "baca_task_vault", "baca_tugas", "baca_morning_brief", "baca_warta"];
@@ -94,14 +99,13 @@ const profile = (
   id: McpAgentId,
   label: string,
   tools: readonly McpToolName[],
-  options?: { medifySections?: readonly MedifySection[] | null; knowledgePaths?: readonly string[] | null; fullAccess?: boolean },
+  options?: { medifySections?: readonly MedifySection[] | null; knowledgePaths?: readonly string[] | null },
 ): McpAgentProfile => ({
   id,
   label,
   tools: new Set(tools),
   medifySections: options?.medifySections === undefined ? null : options.medifySections,
   knowledgePaths: options?.knowledgePaths ?? null,
-  fullAccess: options?.fullAccess ?? false,
 });
 
 const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
@@ -110,18 +114,12 @@ const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
   // Alice: AI Chief of Staff to the Director. Every read except the clinical tools, and every write as an approval request
   // (each one is in CONSEQUENTIAL_TOOLS). Listed by name, so a tool added later is not granted on its own.
   alice: profile("alice", "Alice (AI Chief of Staff, tulis lewat persetujuan)", [...ADMIN_READ, ...KNOWLEDGE_READ, "baca_medify", "ubah_status_tugas", "simpan_jadwal", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman", "usulkan_edit_dokumen"], { medifySections: EXEC_MEDIFY }),
-  // Evelyn (Turnstone): the Director's main MelindaOS agent. Every tool a token may hold: all reads, every aggregate
-  // Medify section, and every write as an approval request. The clinical tools stay with the Director session.
-  evelyn: profile("evelyn", "Evelyn (agent utama MelindaOS, tulis lewat persetujuan)", ALL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)), { medifySections: EXEC_MEDIFY }),
   // Company Docs bot: searches and reads every document a token may see, and proposes edits. A proposal only queues a
   // Director approval; the approved text is applied to the repository by a pull request, never by this server.
   "company-docs": profile("company-docs", "Company Docs (cari dan usulkan edit dokumen)", ["agent_overview", ...KNOWLEDGE_READ, "usulkan_edit_dokumen"], { medifySections: [] }),
   // Grokbot (xAI): non-clinical reads and two proposals, a task status and a new directive. No Medify and no publishing,
   // schedule or document write: the Director chose this scope on 2026-12-27.
   grokbot: profile("grokbot", "Grokbot (baca, usulkan status tugas dan arahan)", [...ADMIN_READ, ...KNOWLEDGE_READ, "ubah_status_tugas", "buat_arahan"], { medifySections: [] }),
-  // Activepieces (automation flows): on 2026-12-28 the Director chose full access, including the clinical tools with named
-  // patients and writes that run without an approval. Every call is still audited; see `runDirectWrite` in tools.ts.
-  activepieces: profile("activepieces", "Activepieces (otomasi, akses penuh, tulis langsung)", ALL_TOOLS, { medifySections: EXEC_MEDIFY, fullAccess: true }),
   // Atlas (ChatGPT): every non-clinical read and no write, not even a proposal. ChatGPT cannot send a static token, so this
   // id is not in EXTERNAL_AGENT_IDS; only an OAuth grant with a ChatGPT callback runs as it (lib/mcp/oauth.ts). Listed by
   // name, so a tool added later is not granted on its own.
@@ -174,7 +172,8 @@ export class McpAgentConfigError extends Error {
 
 /**
  * Parse MELINDAOS_MCP_AGENT_TOKENS: a JSON object from an external agent id to one SHA-256 hex hash, or a list of up to
- * two during rotation. Any problem throws, so the caller fails closed instead of running on a partial map.
+ * two during rotation. Any problem throws, so the caller fails closed instead of running on a partial map. The hashes of
+ * REVOKED_AGENT_IDS are left out of the result.
  */
 export function parseAgentTokenHashes(raw: string | undefined): Map<string, ExternalAgentId> {
   const hashes = new Map<string, ExternalAgentId>();
@@ -188,8 +187,10 @@ export function parseAgentTokenHashes(raw: string | undefined): Map<string, Exte
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new McpAgentConfigError("MELINDAOS_MCP_AGENT_TOKENS harus berupa objek JSON.");
   }
+  const seen = new Set<string>();
   for (const [agentId, value] of Object.entries(parsed)) {
-    if (!(EXTERNAL_AGENT_IDS as readonly string[]).includes(agentId)) {
+    const revoked = (REVOKED_AGENT_IDS as readonly string[]).includes(agentId);
+    if (!revoked && !(EXTERNAL_AGENT_IDS as readonly string[]).includes(agentId)) {
       throw new McpAgentConfigError(`Agent '${agentId}' tidak dikenal di MELINDAOS_MCP_AGENT_TOKENS.`);
     }
     const list = typeof value === "string" ? [value] : value;
@@ -199,8 +200,9 @@ export function parseAgentTokenHashes(raw: string | undefined): Map<string, Exte
     for (const entry of list) {
       const hash = typeof entry === "string" ? entry.trim().toLowerCase() : "";
       if (!/^[a-f0-9]{64}$/.test(hash)) throw new McpAgentConfigError(`Hash token agent '${agentId}' bukan SHA-256 hex.`);
-      if (hashes.has(hash)) throw new McpAgentConfigError("Satu hash token dipakai lebih dari sekali.");
-      hashes.set(hash, agentId as ExternalAgentId);
+      if (seen.has(hash)) throw new McpAgentConfigError("Satu hash token dipakai lebih dari sekali.");
+      seen.add(hash);
+      if (!revoked) hashes.set(hash, agentId as ExternalAgentId);
     }
   }
   return hashes;

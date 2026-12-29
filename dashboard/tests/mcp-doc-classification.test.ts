@@ -38,9 +38,9 @@ describe("L5_CLINICAL_ONLY documents over MCP", () => {
     await expect(executeMcpTool("baca_dokumen", { path: ADMIN.docId }, ctx)).resolves.toMatchObject({ status: "ok" });
   });
 
-  it.each([["the Director session", director], ["the full-access Activepieces token", { agentId: "activepieces", mode: "agent_token", config: null }]] as [string, McpAuthContext][])("stay visible to %s", async (_label, caller) => {
-    expect(new Set(paths(await executeMcpTool("daftar_dokumen", {}, caller)))).toEqual(new Set([CLINICAL.path, ADMIN.path]));
-    expect(new Set(paths(await executeMcpTool("cari_dokumen", { query: "sintetis" }, caller)))).toEqual(new Set([CLINICAL.path, ADMIN.path]));
-    await expect(executeMcpTool("baca_dokumen", { path: CLINICAL.docId }, caller)).resolves.toMatchObject({ status: "ok", document: { authorityLevel: "L5_CLINICAL_ONLY" } });
+  it("stay visible to the Director session", async () => {
+    expect(new Set(paths(await executeMcpTool("daftar_dokumen", {}, director)))).toEqual(new Set([CLINICAL.path, ADMIN.path]));
+    expect(new Set(paths(await executeMcpTool("cari_dokumen", { query: "sintetis" }, director)))).toEqual(new Set([CLINICAL.path, ADMIN.path]));
+    await expect(executeMcpTool("baca_dokumen", { path: CLINICAL.docId }, director)).resolves.toMatchObject({ status: "ok", document: { authorityLevel: "L5_CLINICAL_ONLY" } });
   });
 });

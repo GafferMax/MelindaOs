@@ -9,7 +9,7 @@ const RPC = "melinda_agent_gate";
 /** This server serves one operating domain; an audit row can only name it. */
 export const MCP_DOMAIN = "rsia-melinda";
 
-/** Tools that change institutional state. A token caller runs them only with a human approval, unless its profile has `fullAccess`. */
+/** Tools that change institutional state. A token caller runs them only with a human approval. */
 export const CONSEQUENTIAL_TOOLS: ReadonlySet<McpToolName> = new Set<McpToolName>([
   "simpan_jadwal",
   "ubah_status_tugas",

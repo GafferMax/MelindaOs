@@ -8,7 +8,7 @@ import { agentMayUse, CLINICAL_TOOLS, EXTERNAL_AGENT_IDS, MCP_CANONICAL_TOOLS, M
 import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
-const TOKENS = { katt: "synthetic-katt-token-1", evelyn: "synthetic-evelyn-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1", grokbot: "synthetic-grokbot-token-1", activepieces: "synthetic-activepieces-token-1" } as const;
+const TOKENS = { katt: "synthetic-katt-token-1", "claude-duet": "synthetic-duet-token-1", alice: "synthetic-alice-token-1", grokbot: "synthetic-grokbot-token-1" } as const;
 const ROTATED_KATT = "synthetic-katt-token-2";
 const LEGACY = "synthetic-shared-legacy-token";
 const WRITE_TOOLS = ["simpan_jadwal", "ubah_status_tugas", "buat_arahan", "terbitkan_morning_brief", "terbitkan_warta", "sinkronkan_halaman"];
@@ -16,11 +16,9 @@ const WRITE_TOOLS = ["simpan_jadwal", "ubah_status_tugas", "buat_arahan", "terbi
 function agentTokensEnv() {
   return JSON.stringify({
     katt: [hashSecret(TOKENS.katt), hashSecret(ROTATED_KATT)],
-    evelyn: hashSecret(TOKENS.evelyn),
     "claude-duet": hashSecret(TOKENS["claude-duet"]),
     alice: hashSecret(TOKENS.alice),
     grokbot: hashSecret(TOKENS.grokbot),
-    activepieces: hashSecret(TOKENS.activepieces),
   });
 }
 
@@ -43,8 +41,8 @@ async function callTool(token: string, name: string, args: Record<string, unknow
 }
 
 describe("agent permission profiles", () => {
-  it("give no external agent but Activepieces a clinical tool, and give Katt and Claude Duet no write tool", () => {
-    for (const agent of EXTERNAL_AGENT_IDS) for (const tool of CLINICAL_TOOLS) expect(agentMayUse(agent, tool), `${agent} ${tool}`).toBe(agent === "activepieces");
+  it("never give an external agent a clinical tool, and give Katt and Claude Duet no write tool", () => {
+    for (const agent of EXTERNAL_AGENT_IDS) for (const tool of CLINICAL_TOOLS) expect(agentMayUse(agent, tool), `${agent} ${tool}`).toBe(false);
     for (const tool of WRITE_TOOLS) {
       expect(agentMayUse("katt", tool), tool).toBe(false);
       expect(agentMayUse("claude-duet", tool), tool).toBe(false);
@@ -55,13 +53,13 @@ describe("agent permission profiles", () => {
   it("give Atlas every non-clinical read, no write, and no static token", () => {
     const reads = MCP_CANONICAL_TOOLS.filter((tool) => !CONSEQUENTIAL_TOOLS.has(tool) && !CLINICAL_TOOLS.includes(tool));
     expect([...agentProfile("atlas")!.tools].sort()).toEqual([...reads].sort());
-    expect(agentProfile("atlas")).toMatchObject({ fullAccess: false, medifySections: MEDIFY_SECTIONS });
+    expect(agentProfile("atlas")).toMatchObject({ medifySections: MEDIFY_SECTIONS });
     expect(() => parseAgentTokenHashes(JSON.stringify({ atlas: "a".repeat(64) }))).toThrow(McpAgentConfigError);
   });
 
   it("give Jesse every non-clinical tool, with writes behind an approval, and no static token", () => {
     expect([...agentProfile("jesse")!.tools].sort()).toEqual(MCP_CANONICAL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)).sort());
-    expect(agentProfile("jesse")).toMatchObject({ fullAccess: false, medifySections: MEDIFY_SECTIONS });
+    expect(agentProfile("jesse")).toMatchObject({ medifySections: MEDIFY_SECTIONS });
     expect(() => parseAgentTokenHashes(JSON.stringify({ jesse: "a".repeat(64) }))).toThrow(McpAgentConfigError);
   });
 
@@ -73,19 +71,6 @@ describe("agent permission profiles", () => {
       expect(agentMayUse(id, "agent_overview"), id).toBe(false);
       expect(() => parseAgentTokenHashes(JSON.stringify({ [id]: "a".repeat(64) })), id).toThrow(McpAgentConfigError);
     }
-  });
-
-  it("give Evelyn every tool except the clinical ones, with each write behind an approval", () => {
-    const evelyn = agentProfile("evelyn");
-    expect(EXTERNAL_AGENT_IDS).toContain("evelyn");
-    expect([...(evelyn?.tools ?? [])].sort()).toEqual(MCP_CANONICAL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)).sort());
-    expect(evelyn?.tools.size).toBe(18);
-    for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen"] as McpToolName[]) {
-      expect(agentMayUse("evelyn", tool), tool).toBe(true);
-      expect(CONSEQUENTIAL_TOOLS.has(tool), tool).toBe(true);
-    }
-    expect(evelyn?.medifySections).toEqual([...MEDIFY_SECTIONS]);
-    expect(evelyn?.knowledgePaths).toBeNull();
   });
 
   it("give Alice every tool except the clinical ones, with each write behind an approval", () => {
@@ -110,22 +95,22 @@ describe("agent permission profiles", () => {
     expect(grokbot?.medifySections).toEqual([]);
   });
 
-  it("give Activepieces, and no other agent, every tool with full access", () => {
-    const activepieces = agentProfile("activepieces");
-    expect([...(activepieces?.tools ?? [])].sort()).toEqual([...MCP_CANONICAL_TOOLS].sort());
-    expect(activepieces?.medifySections).toEqual([...MEDIFY_SECTIONS]);
-    expect(EXTERNAL_AGENT_IDS.filter((id) => agentProfile(id)?.fullAccess)).toEqual(["activepieces"]);
-    expect(agentProfile("director-legacy")?.fullAccess).toBe(false);
-  });
-
   it("authorise an alias as the tool it stands for and deny unknown names and agents", () => {
-    expect(agentMayUse("evelyn", "schedule_replace")).toBe(true);
+    expect(agentMayUse("alice", "schedule_replace")).toBe(true);
     expect(agentMayUse("katt", "schedule_replace")).toBe(false);
     expect(agentMayUse("katt", "knowledge_get")).toBe(false);
     expect(agentMayUse("claude-duet", "knowledge_get")).toBe(true);
     expect(agentMayUse("katt", "hapus_semua")).toBe(false);
     expect(agentMayUse("ALL_ACCESS", "agent_overview")).toBe(false);
     for (const target of Object.values(MCP_TOOL_ALIASES)) expect(MCP_CANONICAL_TOOLS).toContain(target);
+  });
+
+  it("give Evelyn and Activepieces nothing", () => {
+    for (const id of ["evelyn", "activepieces"]) {
+      expect(agentProfile(id), id).toBeNull();
+      expect(EXTERNAL_AGENT_IDS as readonly string[], id).not.toContain(id);
+      for (const tool of MCP_CANONICAL_TOOLS) expect(agentMayUse(id, tool), `${id} ${tool}`).toBe(false);
+    }
   });
 
   it("list every defined tool and only defined tools as canonical", () => {
@@ -145,7 +130,8 @@ describe("agent token map", () => {
     ["an unknown agent", JSON.stringify({ alfred: "a".repeat(64) })],
     ["a hash that is not SHA-256 hex", JSON.stringify({ katt: "not-a-hash" })],
     ["three hashes", JSON.stringify({ katt: ["a".repeat(64), "b".repeat(64), "c".repeat(64)] })],
-    ["one hash for two agents", JSON.stringify({ katt: "a".repeat(64), evelyn: "a".repeat(64) })],
+    ["one hash for two agents", JSON.stringify({ katt: "a".repeat(64), alice: "a".repeat(64) })],
+    ["a removed agent's hash reused by another agent", JSON.stringify({ evelyn: "a".repeat(64), katt: "a".repeat(64) })],
   ])("refuses %s", (_label, raw) => {
     expect(() => parseAgentTokenHashes(raw)).toThrow();
   });
@@ -205,10 +191,10 @@ describe("/api/mcp with agent tokens", () => {
     const legacy = await listTools(LEGACY);
     expect(legacy).toContain("buat_arahan");
     for (const tool of CLINICAL_TOOLS) expect(legacy).not.toContain(tool);
-    const evelyn = await listTools(TOKENS.evelyn);
-    expect(evelyn).toHaveLength(18);
-    for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen", "baca_jadwal", "baca_dokumen", "baca_medify"]) expect(evelyn, tool).toContain(tool);
-    for (const tool of CLINICAL_TOOLS) expect(evelyn, tool).not.toContain(tool);
+    const alice = await listTools(TOKENS.alice);
+    expect(alice).toHaveLength(18);
+    for (const tool of [...WRITE_TOOLS, "usulkan_edit_dokumen", "baca_jadwal", "baca_dokumen", "baca_medify"]) expect(alice, tool).toContain(tool);
+    for (const tool of CLINICAL_TOOLS) expect(alice, tool).not.toContain(tool);
   });
 
   it("lists Grokbot's twelve tools and refuses a direct call to any other", async () => {
@@ -221,27 +207,12 @@ describe("/api/mcp with agent tokens", () => {
     }
   });
 
-  it("accepts Activepieces' token from its own setting, and a bad value there leaves Grokbot's setting working", async () => {
-    vi.spyOn(console, "info").mockImplementation(() => undefined);
-    const own = "synthetic-activepieces-own-token";
-    const grok = "synthetic-grokbot-own-token";
-    vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", hashSecret(grok));
-    vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", hashSecret(own));
-    expect(await authenticateMcp(rpc("ping", {}, own))).toMatchObject({ agentId: "activepieces", mode: "agent_token", credential: "activepieces" });
-    expect(await listTools(own)).toHaveLength(21);
-    for (const value of ["not-a-hash", hashSecret(grok)]) {
-      vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", value);
-      await expect(authenticateMcp(rpc("ping", {}, own))).rejects.toMatchObject({ status: 401 });
-      expect((await authenticateMcp(rpc("ping", {}, grok))).agentId).toBe("grokbot");
-    }
-  });
-
   it("accepts Grokbot's token from its own setting, next to the agent map", async () => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     const own = "synthetic-grokbot-own-token";
     vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", ` ${hashSecret(own).toUpperCase()} `);
     expect(await authenticateMcp(rpc("ping", {}, own))).toMatchObject({ agentId: "grokbot", mode: "agent_token", credential: "grokbot" });
-    expect((await authenticateMcp(rpc("ping", {}, TOKENS.evelyn))).agentId).toBe("evelyn");
+    expect((await authenticateMcp(rpc("ping", {}, TOKENS.alice))).agentId).toBe("alice");
     // With no other credential configured, the setting still counts as configured.
     vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", "");
     expect(await listTools(own)).toHaveLength(12);
@@ -249,10 +220,10 @@ describe("/api/mcp with agent tokens", () => {
 
   it("skips a malformed or reused Grokbot hash without touching any other agent", async () => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
-    for (const value of ["synthetic-raw-token-pasted-by-mistake", hashSecret(TOKENS.evelyn), hashSecret(LEGACY)]) {
+    for (const value of ["synthetic-raw-token-pasted-by-mistake", hashSecret(TOKENS.alice), hashSecret(LEGACY)]) {
       vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", value);
       await expect(authenticateMcp(rpc("ping", {}, "synthetic-raw-token-pasted-by-mistake"))).rejects.toMatchObject({ status: 401 });
-      expect((await authenticateMcp(rpc("ping", {}, TOKENS.evelyn))).agentId).toBe("evelyn");
+      expect((await authenticateMcp(rpc("ping", {}, TOKENS.alice))).agentId).toBe("alice");
       expect((await authenticateMcp(rpc("ping", {}, LEGACY))).agentId).toBe("director-legacy");
     }
   });
@@ -265,6 +236,19 @@ describe("/api/mcp with agent tokens", () => {
     vi.stubEnv("MELINDAOS_MCP_MEL_FINANCE_OPS_TOKEN_HASH", hashSecret("synthetic-ops-token"));
     expect((await POST(rpc("tools/list", {}, "synthetic-ops-token"))).status).toBe(401);
     expect((await POST(rpc("tools/list", {}, TOKENS.katt))).status).toBe(200);
+  });
+
+  it("refuses Evelyn and Activepieces with a 401 while their hashes are still stored, and keeps every other agent working", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const removed = { evelyn: "synthetic-evelyn-token-1", activepieces: "synthetic-activepieces-token-1" };
+    const own = "synthetic-activepieces-own-token";
+    vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", JSON.stringify({ evelyn: hashSecret(removed.evelyn), activepieces: [hashSecret(removed.activepieces)], ...JSON.parse(agentTokensEnv()) }));
+    vi.stubEnv("MELINDAOS_MCP_ACTIVEPIECES_TOKEN_HASH", hashSecret(own));
+    for (const token of [removed.evelyn, removed.activepieces, own]) {
+      expect((await POST(rpc("tools/list", {}, token))).status, token).toBe(401);
+      expect((await POST(rpc("tools/call", { name: "agent_overview", arguments: {} }, token))).status, token).toBe(401);
+    }
+    for (const [agentId, token] of Object.entries(TOKENS)) expect((await authenticateMcp(rpc("ping", {}, token))).agentId).toBe(agentId);
   });
 
   it("runs a legacy per-bot token as director-legacy: no clinical tool listed or callable", async () => {
@@ -293,7 +277,7 @@ describe("/api/mcp with agent tokens", () => {
       [TOKENS.katt, "ubah_status_tugas"],
       [TOKENS.katt, "knowledge_get"],
       [TOKENS.katt, "buat_arahan"],
-      [TOKENS.evelyn, "baca_roster"],
+      [TOKENS.alice, "baca_roster"],
       [TOKENS["claude-duet"], "schedule_replace"],
       [TOKENS["claude-duet"], "terbitkan_warta"],
       [TOKENS.alice, "baca_handover"],
@@ -303,7 +287,7 @@ describe("/api/mcp with agent tokens", () => {
       expect(result.isError, `${token} ${name}`).toBe(true);
       expect(result.text).toMatch(/Akses ditolak/);
     }
-    const unknown = await callTool(TOKENS.evelyn, "hapus_semua");
+    const unknown = await callTool(TOKENS.alice, "hapus_semua");
     expect(unknown.isError).toBe(true);
     expect(unknown.text).toMatch(/tidak ditemukan/);
   });
