@@ -5,13 +5,14 @@ import { logInfo } from "../log";
 import type { McpAgentId } from "./agents";
 
 /**
- * OAuth 2.1 for the dashboard MCP, so claude.ai can add `/api/mcp` as a custom connector.
+ * OAuth 2.1 for the dashboard MCP, so claude.ai and ChatGPT can add `/api/mcp` as a custom connector.
  *
  * - Discovery: protected resource metadata (RFC 9728) and authorization server metadata (RFC 8414).
- * - Clients register themselves (RFC 7591) as public clients; only Claude's own callback URLs are accepted.
+ * - Clients register themselves (RFC 7591) as public clients; only Claude's and ChatGPT's own callback URLs are accepted.
  * - The Director approves on a consent page while signed in with the Director passcode session.
  * - Authorization code with PKCE S256 only; refresh tokens rotate and each one works once.
- * - Every token runs as the read-only `claude-duet` profile, whoever approved it. No write or clinical tool is reachable.
+ * - The callback URL decides the profile: Claude runs as `claude-duet` and ChatGPT as `atlas`. The client name never does,
+ *   because the caller picks it. Both profiles are read-only, whoever approved; no write or clinical tool is reachable.
  *
  * Nothing new is stored: clients, codes and tokens are HMAC-signed with MELINDAOS_MCP_OAUTH_SECRET, and the one-use
  * rule for codes and refresh tokens rides on the existing `rate_limit` store command (a bucket with limit 1).
@@ -19,9 +20,29 @@ import type { McpAgentId } from "./agents";
  * and `/api/mcp` behaves exactly as before.
  */
 
-export const OAUTH_AGENT: McpAgentId = "claude-duet";
-/** The credential name on logs, rate limits and audit rows. Reserved, so no legacy token can claim it. */
-export const OAUTH_CREDENTIAL = "claude-oauth";
+export type OAuthClientKind = "claude" | "chatgpt";
+type OAuthClientProfile = {
+  agent: McpAgentId;
+  /** The name on logs, rate limits and audit rows. Reserved, so no legacy token can claim it. */
+  credential: string;
+  app: string;
+  /** What the consent page says the app may read. */
+  reads: readonly string[];
+};
+export const OAUTH_CLIENTS: Readonly<Record<OAuthClientKind, OAuthClientProfile>> = {
+  claude: {
+    agent: "claude-duet",
+    credential: "claude-oauth",
+    app: "Claude",
+    reads: ["dokumen pengetahuan yang boleh dibaca agent", "Task Vault, Morning Brief dan Warta", "ringkasan agregat Medify"],
+  },
+  chatgpt: {
+    agent: "atlas",
+    credential: "chatgpt-oauth",
+    app: "ChatGPT (Atlas)",
+    reads: ["dokumen pengetahuan yang boleh dibaca agent", "jadwal, tugas, Task Vault, Morning Brief dan Warta", "seluruh ringkasan agregat Medify, termasuk keuangan"],
+  },
+};
 export const OAUTH_SCOPE = "mcp:read";
 export const MCP_PATH = "/api/mcp";
 export const PROTECTED_RESOURCE_PATH = "/api/oauth/protected-resource";
@@ -40,6 +61,9 @@ const MAX_TOKEN_LENGTH = 4096;
 
 /** claude.ai, Claude Desktop, mobile and Cowork use this callback; Claude Code uses a loopback one on any port. */
 const HOSTED_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+/** ChatGPT's stable callback, and the per-connector one it uses for some servers. */
+const CHATGPT_CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect";
+const CHATGPT_CONNECTOR_CALLBACK = /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const PREFIX = { client: "mos-client", request: "mos-req", code: "mos-code", access: "mos-at", refresh: "mos-rt" } as const;
@@ -56,7 +80,8 @@ export type OAuthSettings = {
 type ClientPayload = { r: string[]; n: string; iat: number; k: string };
 type RequestPayload = { c: string; r: string; cc: string; s: string | null; exp: number };
 type CodePayload = { c: string; r: string; cc: string; sub: string; cv: string; jti: string; exp: number };
-type TokenPayload = { c: string; sub: string; cv: string; aud: string; scope: string; jti: string; exp: number };
+/** `k` is the app the grant belongs to; absent on tokens issued before ChatGPT was supported, which are all Claude's. */
+type TokenPayload = { k?: OAuthClientKind; c: string; sub: string; cv: string; aud: string; scope: string; jti: string; exp: number };
 
 /** The OAuth configuration, or null when OAuth is off (no secret, a short one, or no protected Director store). */
 export function oauthSettings(): OAuthSettings | null {
@@ -109,19 +134,26 @@ export function isOAuthAccessToken(value: string): boolean {
   return value.startsWith(`${PREFIX.access}.`);
 }
 
-/** The Director id behind a valid access token for this resource, or null. */
-export function verifyAccessToken(settings: OAuthSettings, token: string): string | null {
+/** The app a token was issued to, or null for a value this server does not know. */
+function tokenKind(payload: TokenPayload): OAuthClientKind | null {
+  const kind = payload.k ?? "claude";
+  return Object.hasOwn(OAUTH_CLIENTS, kind) ? kind : null;
+}
+
+/** The app profile behind a valid access token for this resource, or null. */
+export function verifyAccessToken(settings: OAuthSettings, token: string): OAuthClientProfile | null {
   const payload = verify<TokenPayload>(settings.secret, "access", token);
   if (!payload) return null;
   if (payload.aud !== settings.resource || payload.scope !== OAUTH_SCOPE) return null;
   if (payload.sub !== settings.config.reviewerId || payload.cv !== credentialVersion(settings.config)) return null;
-  return payload.sub;
+  const kind = tokenKind(payload);
+  return kind && OAUTH_CLIENTS[kind];
 }
 
-/** A redirect URI Claude uses: the hosted callback exactly, or a loopback `/callback` on any port for Claude Code. */
+/** A redirect URI this server sends codes to: Claude's or ChatGPT's hosted callback, or a loopback `/callback` for Claude Code. */
 export function allowedRedirectUri(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 300) return null;
-  if (value === HOSTED_CALLBACK) return value;
+  if (value === HOSTED_CALLBACK || value === CHATGPT_CALLBACK || CHATGPT_CONNECTOR_CALLBACK.test(value)) return value;
   let url: URL;
   try {
     url = new URL(value);
@@ -137,6 +169,11 @@ export function allowedRedirectUri(value: unknown): string | null {
     !url.username &&
     !url.password;
   return loopback ? value : null;
+}
+
+/** Which app an allowed redirect URI belongs to. */
+function redirectKind(redirectUri: string): OAuthClientKind {
+  return new URL(redirectUri).host === "chatgpt.com" ? "chatgpt" : "claude";
 }
 
 /** RFC 8252 7.3: a loopback redirect matches a registered one whatever its port. */
@@ -254,7 +291,7 @@ export function authorizationServerMetadata(): Response {
   });
 }
 
-/** The `WWW-Authenticate` value for a 401 from `/api/mcp`; it points Claude at the metadata when OAuth is on. */
+/** The `WWW-Authenticate` value for a 401 from `/api/mcp`; it points the client at the metadata when OAuth is on. */
 export function mcpChallenge(tokenSupplied: boolean): string {
   const settings = oauthSettings();
   const parts = ['Bearer realm="MelindaOS MCP"'];
@@ -288,7 +325,10 @@ export async function registerClient(request: Request): Promise<Response> {
     }
     const redirects = uris.map(allowedRedirectUri);
     if (redirects.some((uri) => uri === null)) {
-      throw new OAuthError(400, "invalid_redirect_uri", "Hanya alamat callback Claude yang diterima.");
+      throw new OAuthError(400, "invalid_redirect_uri", "Hanya alamat callback Claude atau ChatGPT yang diterima.");
+    }
+    if (new Set((redirects as string[]).map(redirectKind)).size > 1) {
+      throw new OAuthError(400, "invalid_redirect_uri", "Satu klien hanya boleh memakai callback satu aplikasi.");
     }
     const name = typeof metadata.client_name === "string" && metadata.client_name.trim() ? metadata.client_name.trim().slice(0, 80) : "Klien MCP";
     const issuedAt = now();
@@ -361,7 +401,7 @@ function errorPage(message: string, status: number): Response {
 
 /**
  * Sends the browser back to the client. A meta refresh, not a 3xx: a redirect that follows a form post would be held to
- * the site-wide `form-action 'self'`, which does not list Claude's callback.
+ * the site-wide `form-action 'self'`, which does not list the app's callback.
  */
 function returnToClient(settings: OAuthSettings, redirectUri: string, params: Record<string, string>, state: string | null): Response {
   const url = new URL(redirectUri);
@@ -369,9 +409,10 @@ function returnToClient(settings: OAuthSettings, redirectUri: string, params: Re
   if (state !== null) url.searchParams.set("state", state);
   url.searchParams.set("iss", settings.issuer);
   const target = escapeHtml(url.toString());
+  const { app } = OAUTH_CLIENTS[redirectKind(redirectUri)];
   return htmlPage(
-    "Kembali ke Claude",
-    `<h1>Kembali ke Claude</h1><p>Jika halaman tidak berpindah sendiri, <a href="${target}">lanjutkan di sini</a>.</p>`,
+    `Kembali ke ${app}`,
+    `<h1>Kembali ke ${app}</h1><p>Jika halaman tidak berpindah sendiri, <a href="${target}">lanjutkan di sini</a>.</p>`,
     200,
     `<meta http-equiv="refresh" content="0;url=${target}">`,
   );
@@ -380,12 +421,13 @@ function returnToClient(settings: OAuthSettings, redirectUri: string, params: Re
 function consentPage(settings: OAuthSettings, pending: RequestPayload, requestToken: string, error: string | null, status = 200): Response {
   const client = verify<ClientPayload>(settings.secret, "client", pending.c);
   const name = escapeHtml(client?.n ?? "Klien MCP");
+  const app = OAUTH_CLIENTS[redirectKind(pending.r)];
   const destination = escapeHtml(new URL(pending.r).host);
   const body =
-    `<h1>Izinkan ${name} membaca MelindaOS?</h1>` +
+    `<h1>Izinkan ${app.app} membaca MelindaOS?</h1>` +
     (error ? `<p class="error">${escapeHtml(error)}</p>` : "") +
-    `<p><strong>${name}</strong> meminta akses <strong>baca saja</strong> ke MCP MelindaOS RSIA Melinda:</p>` +
-    `<ul><li>dokumen pengetahuan yang boleh dibaca agent</li><li>Task Vault, Morning Brief dan Warta</li><li>ringkasan agregat Medify</li></ul>` +
+    `<p><strong>${app.app}</strong> (terdaftar sebagai "${name}") meminta akses <strong>baca saja</strong> ke MCP MelindaOS RSIA Melinda:</p>` +
+    `<ul>${app.reads.map((item) => `<li>${item}</li>`).join("")}</ul>` +
     `<p>Akses ini tidak bisa mengubah data apa pun dan tidak membuka handover, roster atau insiden klinis.</p>` +
     `<p class="note">Setelah memilih, browser kembali ke <strong>${destination}</strong>. Akses bisa dicabut kapan saja dengan mengganti MELINDAOS_MCP_OAUTH_SECRET atau passcode Direktur.</p>` +
     `<p class="note">Halaman ini perlu sesi Direktur. Bila belum masuk, <a href="/director-login" target="_blank" rel="noopener">masuk di tab baru</a>, lalu kembali ke sini dan pilih Izinkan.</p>` +
@@ -407,7 +449,7 @@ export async function authorizeGet(request: Request): Promise<Response> {
   // Until client and redirect URI check out, errors stay on this page: never send the browser to an unknown address.
   const clientId = query.get("client_id") ?? "";
   const client = verify<ClientPayload>(settings.secret, "client", clientId);
-  if (!client) return errorPage("Klien OAuth tidak dikenal. Hapus lalu tambahkan lagi connector di Claude.", 400);
+  if (!client) return errorPage("Klien OAuth tidak dikenal. Hapus lalu tambahkan lagi connector di aplikasi asal.", 400);
   const redirectUri = allowedRedirectUri(query.get("redirect_uri"));
   if (!redirectUri || !redirectRegistered(client.r, redirectUri)) return errorPage("Alamat callback tidak terdaftar untuk klien ini.", 400);
 
@@ -459,7 +501,7 @@ export async function authorizePost(request: Request): Promise<Response> {
     throw error;
   }
   const pending = verify<RequestPayload>(settings.secret, "request", form.get("request"));
-  if (!pending) return errorPage("Halaman persetujuan sudah kedaluwarsa. Ulangi dari Claude.", 400);
+  if (!pending) return errorPage("Halaman persetujuan sudah kedaluwarsa. Ulangi dari aplikasi asal.", 400);
   const decision = form.get("decision");
   const clientTag = shortHash(pending.c).slice(0, 8);
 
@@ -497,8 +539,8 @@ function clientIdOf(request: Request, form: URLSearchParams): string {
   return "";
 }
 
-function issueTokens(settings: OAuthSettings, clientHash: string, subject: string): Response {
-  const base = { c: clientHash, sub: subject, cv: credentialVersion(settings.config), aud: settings.resource, scope: OAUTH_SCOPE };
+function issueTokens(settings: OAuthSettings, kind: OAuthClientKind, clientHash: string, subject: string): Response {
+  const base = { k: kind, c: clientHash, sub: subject, cv: credentialVersion(settings.config), aud: settings.resource, scope: OAUTH_SCOPE };
   const issued = now();
   const accessToken = sign(settings.secret, "access", { ...base, jti: randomBytes(16).toString("hex"), exp: issued + ACCESS_TTL } satisfies TokenPayload);
   const refreshToken = sign(settings.secret, "refresh", { ...base, jti: randomBytes(16).toString("hex"), exp: issued + REFRESH_TTL } satisfies TokenPayload);
@@ -522,16 +564,17 @@ export async function tokenEndpoint(request: Request): Promise<Response> {
       if (code.sub !== settings.config.reviewerId || code.cv !== credentialVersion(settings.config)) throw new OAuthError(400, "invalid_grant", "Persetujuan sudah tidak berlaku.");
       if (!(await spendOnce(settings, `oauth-code:${code.jti}`, CODE_TTL * 2))) throw new OAuthError(400, "invalid_grant", "Kode otorisasi sudah dipakai.");
       logInfo("mcp_oauth_token", { grant: "authorization_code", client: clientHash.slice(0, 8) });
-      return issueTokens(settings, clientHash, code.sub);
+      return issueTokens(settings, redirectKind(code.r), clientHash, code.sub);
     }
 
     if (grant === "refresh_token") {
       const refresh = verify<TokenPayload>(settings.secret, "refresh", form.get("refresh_token"));
-      if (!refresh || refresh.c !== clientHash || refresh.aud !== settings.resource) throw new OAuthError(400, "invalid_grant", "Refresh token tidak valid.");
+      const kind = refresh && tokenKind(refresh);
+      if (!refresh || !kind || refresh.c !== clientHash || refresh.aud !== settings.resource) throw new OAuthError(400, "invalid_grant", "Refresh token tidak valid.");
       if (refresh.sub !== settings.config.reviewerId || refresh.cv !== credentialVersion(settings.config)) throw new OAuthError(400, "invalid_grant", "Persetujuan sudah tidak berlaku.");
       if (!(await spendOnce(settings, `oauth-refresh:${refresh.jti}`, REFRESH_TTL))) throw new OAuthError(400, "invalid_grant", "Refresh token sudah dipakai.");
       logInfo("mcp_oauth_token", { grant: "refresh_token", client: clientHash.slice(0, 8) });
-      return issueTokens(settings, clientHash, refresh.sub);
+      return issueTokens(settings, kind, clientHash, refresh.sub);
     }
 
     throw new OAuthError(400, "unsupported_grant_type", "Hanya authorization_code dan refresh_token.");
