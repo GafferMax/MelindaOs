@@ -9,12 +9,15 @@ import { GET as serverMetadata } from "@/app/api/oauth/server-metadata/route";
 import { POST as token } from "@/app/api/oauth/token/route";
 import { CLINICAL_TOOLS } from "@/lib/mcp/agents";
 import { CONSEQUENTIAL_TOOLS } from "@/lib/mcp/gate";
-import { allowedRedirectUri, escapeHtml } from "@/lib/mcp/oauth";
+import { allowedRedirectUri, escapeHtml, GEMINI_CLIENT_ID } from "@/lib/mcp/oauth";
 import nextConfig from "@/next.config";
 
 const ORIGIN = "https://synthetic.example";
 const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 const CHATGPT_CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect";
+const GEMINI_CALLBACK = "https://vertexaisearch.cloud.google.com/oauth-redirect";
+const GEMINI_KEY = "synthetic-gemini-client-value-0001";
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 const SALT = "00112233445566778899aabbccddeeff";
 const PASSCODE = "synthetic-test-passcode";
 const OAUTH_SECRET = "synthetic-oauth-signing-value-for-tests-0001";
@@ -137,6 +140,27 @@ async function grant(redirectUri = CALLBACK) {
   return { clientId, code, callback, tokens, page };
 }
 
+/** Gemini's token call: its id and secret go in the body or in HTTP Basic, by a checkbox in its admin form. */
+function geminiToken(fields: Record<string, string>, how: "body" | "basic", key = GEMINI_KEY) {
+  const basic = { Authorization: `Basic ${Buffer.from(`${GEMINI_CLIENT_ID}:${key}`).toString("base64")}` };
+  return token(
+    new Request(`${ORIGIN}/api/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", ...(how === "basic" ? basic : {}) },
+      body: new URLSearchParams(how === "body" ? { ...fields, client_id: GEMINI_CLIENT_ID, client_secret: key } : fields).toString(),
+    }),
+  );
+}
+
+/** Approve Gemini's authorization request as the Director and return the code. */
+async function geminiCode(overrides: Record<string, string | null> = {}) {
+  const noPkce = { redirect_uri: GEMINI_CALLBACK, code_challenge: null, code_challenge_method: null, resource: null, scope: "mcp:agent" };
+  const page = await (await authorizeGet(new Request(authorizeUrl(GEMINI_CLIENT_ID, { ...noPkce, ...overrides })))).text();
+  const approved = await consent(hiddenRequest(page), "allow", { Cookie: await directorCookie(), Origin: ORIGIN });
+  const callback = returnUrl(await approved.text());
+  return { page, callback, code: callback.searchParams.get("code")! };
+}
+
 describe("MCP OAuth for the claude.ai connector", () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
@@ -151,6 +175,7 @@ describe("MCP OAuth for the claude.ai connector", () => {
     vi.stubEnv("MELINDAOS_MCP_TOKEN_HASHES", "");
     vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", "");
     vi.stubEnv("MELINDAOS_MCP_OAUTH_SECRET", OAUTH_SECRET);
+    vi.stubEnv("MELINDAOS_MCP_JESSE_CLIENT_SECRET_HASH", sha256(GEMINI_KEY));
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     fakeStore();
@@ -278,6 +303,66 @@ describe("MCP OAuth for the claude.ai connector", () => {
         }
       }
     }
+  });
+
+  it("runs a Gemini grant as Jesse: secret in body or Basic, a long state, a reusable refresh, no clinical tool", async () => {
+    for (const how of ["body", "basic"] as const) {
+      const state = "s".repeat(3000);
+      const { page, callback, code } = await geminiCode({ state });
+      expect(page).toContain("Izinkan Gemini (Jesse) mengakses MelindaOS?");
+      expect(page).not.toContain("tidak bisa mengubah data apa pun");
+      expect(callback.origin + callback.pathname).toBe(GEMINI_CALLBACK);
+      expect(callback.searchParams.get("state")).toBe(state);
+      const exchange = { grant_type: "authorization_code", code, redirect_uri: GEMINI_CALLBACK };
+      const first = (await (await geminiToken(exchange, how)).json()) as { access_token: string; refresh_token: string; scope: string };
+      expect(first.scope).toBe("mcp:agent");
+      expect((await geminiToken(exchange, how)).status).toBe(400);
+      const refresh = { grant_type: "refresh_token", ["refresh_token"]: first.refresh_token };
+      expect((await geminiToken(refresh, how)).status).toBe(200);
+      const next = (await (await geminiToken(refresh, how)).json()) as { access_token: string };
+      for (const bearer of [first.access_token, next.access_token]) {
+        const ready = await (await mcpGet(new Request(`${ORIGIN}/api/mcp`, { headers: { Authorization: `Bearer ${bearer}` } }))).json();
+        expect(ready).toMatchObject({ agentId: "jesse", authMode: "agent_token", credential: "gemini-oauth" });
+        const listed = (await (await mcpPost(rpc("tools/list", bearer))).json()) as { result: { tools: { name: string }[] } };
+        const names = listed.result.tools.map((tool) => tool.name);
+        expect(names).toHaveLength(18);
+        for (const tool of CLINICAL_TOOLS) expect(names).not.toContain(tool);
+      }
+    }
+  });
+
+  it("refuses Gemini without its secret, with a wrong one, elsewhere, or once the setting is gone or changed", async () => {
+    const { code } = await geminiCode();
+    const exchange = { grant_type: "authorization_code", code, redirect_uri: GEMINI_CALLBACK };
+    expect((await tokenRequest({ ...exchange, client_id: GEMINI_CLIENT_ID })).status).toBe(401);
+    expect((await geminiToken(exchange, "body", "wrong")).status).toBe(401);
+    expect((await geminiToken(exchange, "basic", "wrong")).status).toBe(401);
+    expect((await geminiToken({ ...exchange, code_verifier: VERIFIER }, "body")).status).toBe(400);
+    // Another app can neither register Gemini's callback nor borrow its client.
+    expect((await registerClient([GEMINI_CALLBACK])).status).toBe(400);
+    for (const redirect_uri of [CALLBACK, "http://localhost:1/callback", `${GEMINI_CALLBACK}/x`]) {
+      expect((await authorizeGet(new Request(authorizeUrl(GEMINI_CLIENT_ID, { redirect_uri })))).status, redirect_uri).toBe(400);
+    }
+    // PKCE, when Gemini uses it, is enforced.
+    const pkce = await geminiCode({ code_challenge: CHALLENGE, code_challenge_method: "S256" });
+    const withPkce = { ...exchange, code: pkce.code };
+    expect((await geminiToken(withPkce, "body")).status).toBe(400);
+    expect((await geminiToken({ ...withPkce, code_verifier: VERIFIER }, "body")).status).toBe(200);
+
+    const tokens = (await (await geminiToken(exchange, "body")).json()) as { access_token: string; refresh_token: string };
+    const refresh = { grant_type: "refresh_token", ["refresh_token"]: tokens.refresh_token };
+    const claude = await grant();
+    expect((await mcpPost(rpc("ping", tokens.access_token))).status).toBe(200);
+    vi.stubEnv("MELINDAOS_MCP_JESSE_CLIENT_SECRET_HASH", sha256("rotated"));
+    expect((await mcpPost(rpc("ping", tokens.access_token))).status).toBe(401);
+    expect((await geminiToken(refresh, "body", "rotated")).status).toBe(400);
+    for (const off of ["", "not-a-hash"]) {
+      vi.stubEnv("MELINDAOS_MCP_JESSE_CLIENT_SECRET_HASH", off);
+      expect((await mcpPost(rpc("ping", tokens.access_token))).status).toBe(401);
+      expect((await geminiToken(refresh, "body")).status).toBe(401);
+      expect((await authorizeGet(new Request(authorizeUrl(GEMINI_CLIENT_ID, { redirect_uri: GEMINI_CALLBACK })))).status).toBe(400);
+    }
+    expect((await mcpPost(rpc("ping", claude.tokens.access_token))).status).toBe(200);
   });
 
   it("refuses a wrong PKCE verifier, another client's code and an unknown grant", async () => {

@@ -13,7 +13,7 @@ import { isOAuthAccessToken, OAUTH_CLIENTS, oauthSettings, verifyAccessToken } f
 
 /**
  * agent_token: an agent's own token (MELINDAOS_MCP_AGENT_TOKENS, or its own setting in OWN_HASH_SETTINGS), or an
- * OAuth access token from `lib/mcp/oauth.ts` (Claude as `claude-duet`, ChatGPT as `atlas`; both read-only).
+ * OAuth access token from `lib/mcp/oauth.ts` (Claude as `claude-duet`, ChatGPT as `atlas`, Gemini as `jesse`).
  * master_token: a legacy credential, either the old shared token or a per-bot token from MELINDAOS_MCP_TOKEN_HASHES,
  * all of which run as `director-legacy`.
  */
@@ -149,8 +149,8 @@ export async function authenticateMcp(request: Request): Promise<McpAuthContext>
     }
     const supplied = authorization.slice(7).trim();
     if (!supplied) rejectAuth("empty", "Token MCP kosong.");
-    // An OAuth access token (Claude or ChatGPT connector) is checked on its own, before the static token maps, so a
-    // broken static map never locks out the connector. It runs as the read-only profile of the app the
+    // An OAuth access token (Claude, ChatGPT or Gemini connector) is checked on its own, before the static token maps, so a
+    // broken static map never locks out the connector. It runs as the profile of the app the
     // Director approved, as a token caller: no clinical document, no write without an approval.
     if (isOAuthAccessToken(supplied)) {
       const settings = oauthSettings();
