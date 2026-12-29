@@ -171,8 +171,41 @@
     const fileNameLabel = document.getElementById('fileNameLabel');
     const zoomLabel = document.getElementById('zoomLabel');
 
+    // Only documents served by the credentialing API of this site are opened.
+    const DOCUMENT_PREFIX = '/api/director/kredensial/';
+
+    function documentUrl(raw) {
+      if (!raw) return null;
+      try {
+        const url = new URL(raw, window.location.origin);
+        const allowed = url.origin === window.location.origin && url.pathname.startsWith(DOCUMENT_PREFIX);
+        return allowed ? url.pathname + url.search : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function showLoadError(message, url) {
+      const box = document.createElement('div');
+      box.style.cssText = 'text-align: center; color: #b4233a; max-width: 420px; padding: 24px; background: white; border: 1px solid #e6ebf0; border-radius: 8px;';
+      const title = document.createElement('p');
+      title.style.cssText = 'font-weight: 600; margin-bottom: 6px;';
+      title.textContent = 'Pratinjau canvas terhambat';
+      const detail = document.createElement('p');
+      detail.style.cssText = 'font-size: 12px; color: #5b6b7c; margin-bottom: 14px;';
+      detail.textContent = message;
+      const link = document.createElement('a');
+      link.style.cssText = 'display: inline-block; background: #067476; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 500;';
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = 'Buka Dokumen di Tab Baru';
+      box.append(title, detail, link);
+      loadingNotice.replaceChildren(box);
+    }
+
     const params = new URLSearchParams(window.location.search);
-    const fileUrl = params.get('file');
+    const fileUrl = documentUrl(params.get('file'));
 
     if (fileUrl) {
       const fileName = decodeURIComponent(fileUrl.split('/').pop());
@@ -188,13 +221,7 @@
         fileNameLabel.textContent = `${fileName} • ${pdf.numPages} Halaman`;
         renderAllPages();
       }).catch(err => {
-        loadingNotice.innerHTML = `
-          <div style="text-align: center; color: #b4233a; max-width: 420px; padding: 24px; background: white; border: 1px solid #e6ebf0; border-radius: 8px;">
-            <p style="font-weight: 600; margin-bottom: 6px;">Pratinjau canvas terhambat</p>
-            <p style="font-size: 12px; color: #5b6b7c; margin-bottom: 14px;">${err.message}</p>
-            <a href="${fileUrl}" target="_blank" style="display: inline-block; background: #067476; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 500;">Buka Dokumen di Tab Baru</a>
-          </div>
-        `;
+        showLoadError(err.message, fileUrl);
       });
     } else {
       loadingNotice.innerHTML = '<span style="color:#b4233a;">Parameter file tidak ditemukan.</span>';
