@@ -59,6 +59,12 @@ describe("agent permission profiles", () => {
     expect(() => parseAgentTokenHashes(JSON.stringify({ atlas: "a".repeat(64) }))).toThrow(McpAgentConfigError);
   });
 
+  it("give Jesse every non-clinical tool, with writes behind an approval, and no static token", () => {
+    expect([...agentProfile("jesse")!.tools].sort()).toEqual(MCP_CANONICAL_TOOLS.filter((tool) => !CLINICAL_TOOLS.includes(tool)).sort());
+    expect(agentProfile("jesse")).toMatchObject({ fullAccess: false, medifySections: MEDIFY_SECTIONS });
+    expect(() => parseAgentTokenHashes(JSON.stringify({ jesse: "a".repeat(64) }))).toThrow(McpAgentConfigError);
+  });
+
   it("know none of the removed ids", () => {
     const removed = ["retired-agent", "grok-ops", "mel-exec-ops", "mel-finance-ops", "mel-hospital-ops", "mel-quality-ops", "mel-medical-ops", "mel-legal-ops", "mel-people-ops", "mel-claims-ops", "mel-service-ops", "mel-media-ops"];
     for (const id of removed) {

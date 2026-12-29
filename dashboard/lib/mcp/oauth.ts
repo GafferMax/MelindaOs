@@ -9,10 +9,14 @@ import type { McpAgentId } from "./agents";
  *
  * - Discovery: protected resource metadata (RFC 9728) and authorization server metadata (RFC 8414).
  * - Clients register themselves (RFC 7591) as public clients; only Claude's and ChatGPT's own callback URLs are accepted.
+ * - Gemini Enterprise cannot register itself, so it is one fixed confidential client (GEMINI_CLIENT_ID) whose secret hash is
+ *   in MELINDAOS_MCP_JESSE_CLIENT_SECRET_HASH. Without that setting the client does not exist.
  * - The Director approves on a consent page while signed in with the Director passcode session.
- * - Authorization code with PKCE S256 only; refresh tokens rotate and each one works once.
- * - The callback URL decides the profile: Claude runs as `claude-duet` and ChatGPT as `atlas`. The client name never does,
- *   because the caller picks it. Both profiles are read-only, whoever approved; no write or clinical tool is reachable.
+ * - Authorization code. A public client needs PKCE S256, and its refresh tokens rotate and work once. Gemini proves itself
+ *   with its secret on every token call, so there PKCE is optional (its form may not offer it) and a refresh token is reusable.
+ * - The callback URL decides the profile: Claude runs as `claude-duet`, ChatGPT as `atlas` and Gemini as `jesse`. The client
+ *   name never does, because the caller picks it. Claude and ChatGPT are read-only; `jesse` may also ask for writes, which
+ *   run only after the Director approves each one. No clinical tool is reachable.
  *
  * Nothing new is stored: clients, codes and tokens are HMAC-signed with MELINDAOS_MCP_OAUTH_SECRET, and the one-use
  * rule for codes and refresh tokens rides on the existing `rate_limit` store command (a bucket with limit 1).
@@ -20,30 +24,47 @@ import type { McpAgentId } from "./agents";
  * and `/api/mcp` behaves exactly as before.
  */
 
-export type OAuthClientKind = "claude" | "chatgpt";
+export type OAuthClientKind = "claude" | "chatgpt" | "gemini";
 type OAuthClientProfile = {
   agent: McpAgentId;
   /** The name on logs, rate limits and audit rows. Reserved, so no legacy token can claim it. */
   credential: string;
   app: string;
+  /** The only scope its tokens carry. */
+  scope: string;
   /** What the consent page says the app may read. */
   reads: readonly string[];
+  /** What the consent page says about changing data. */
+  writes: string;
 };
+const NO_WRITES = "Akses ini tidak bisa mengubah data apa pun dan tidak membuka handover, roster atau insiden klinis.";
+export const OAUTH_SCOPE = "mcp:read";
 export const OAUTH_CLIENTS: Readonly<Record<OAuthClientKind, OAuthClientProfile>> = {
   claude: {
     agent: "claude-duet",
     credential: "claude-oauth",
     app: "Claude",
+    scope: OAUTH_SCOPE,
     reads: ["dokumen pengetahuan yang boleh dibaca agent", "Task Vault, Morning Brief dan Warta", "ringkasan agregat Medify"],
+    writes: NO_WRITES,
   },
   chatgpt: {
     agent: "atlas",
     credential: "chatgpt-oauth",
     app: "ChatGPT (Atlas)",
+    scope: OAUTH_SCOPE,
     reads: ["dokumen pengetahuan yang boleh dibaca agent", "jadwal, tugas, Task Vault, Morning Brief dan Warta", "seluruh ringkasan agregat Medify, termasuk keuangan"],
+    writes: NO_WRITES,
+  },
+  gemini: {
+    agent: "jesse",
+    credential: "gemini-oauth",
+    app: "Gemini (Jesse)",
+    scope: "mcp:agent",
+    reads: ["dokumen pengetahuan yang boleh dibaca agent", "jadwal, tugas, Task Vault, Morning Brief dan Warta", "seluruh ringkasan agregat Medify, termasuk keuangan"],
+    writes: "Akses ini bisa mengusulkan perubahan jadwal, tugas, arahan, brief, warta dan dokumen. Setiap perubahan baru berjalan setelah Anda menyetujuinya di halaman Director Review. Handover, roster dan insiden klinis tidak terbuka.",
   },
 };
-export const OAUTH_SCOPE = "mcp:read";
 export const MCP_PATH = "/api/mcp";
 export const PROTECTED_RESOURCE_PATH = "/api/oauth/protected-resource";
 export const AUTHORIZE_PATH = "/api/oauth/authorize";
@@ -54,16 +75,24 @@ const MIN_SECRET_LENGTH = 32;
 const ACCESS_TTL = 3600;
 /** One day: the `rate_limit` store drops a bucket a day after it opens, so a refresh token must not outlive that. */
 const REFRESH_TTL = 86_400;
+/** Gemini's refresh token is not one-use, so the day limit above does not bind it. Each refresh hands out a fresh 30 days. */
+const CONFIDENTIAL_REFRESH_TTL = 30 * 86_400;
 const CODE_TTL = 300;
 const REQUEST_TTL = 600;
 const MAX_FORM_BYTES = 16_384;
-const MAX_TOKEN_LENGTH = 4096;
+const MAX_TOKEN_LENGTH = 8192;
+const MAX_STATE_LENGTH = 4096;
 
 /** claude.ai, Claude Desktop, mobile and Cowork use this callback; Claude Code uses a loopback one on any port. */
 const HOSTED_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 /** ChatGPT's stable callback, and the per-connector one it uses for some servers. */
 const CHATGPT_CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect";
 const CHATGPT_CONNECTOR_CALLBACK = /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/;
+/** Gemini Enterprise's one callback, for every edition. */
+const GEMINI_CALLBACK = "https://vertexaisearch.cloud.google.com/oauth-redirect";
+/** Typed by hand into the Gemini admin form; public, unlike its secret. */
+export const GEMINI_CLIENT_ID = "melindaos-jesse";
+const GEMINI_SECRET_SETTING = "MELINDAOS_MCP_JESSE_CLIENT_SECRET_HASH";
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const PREFIX = { client: "mos-client", request: "mos-req", code: "mos-code", access: "mos-at", refresh: "mos-rt" } as const;
@@ -78,6 +107,7 @@ export type OAuthSettings = {
 
 /** `k` is random, so two registrations with the same metadata in the same second still get different client ids. */
 type ClientPayload = { r: string[]; n: string; iat: number; k: string };
+/** `cc` is the PKCE challenge, or empty when a confidential client sent none. */
 type RequestPayload = { c: string; r: string; cc: string; s: string | null; exp: number };
 type CodePayload = { c: string; r: string; cc: string; sub: string; cv: string; jti: string; exp: number };
 /** `k` is the app the grant belongs to; absent on tokens issued before ChatGPT was supported, which are all Claude's. */
@@ -99,8 +129,24 @@ export function oauthSettings(): OAuthSettings | null {
 
 const now = () => Math.floor(Date.now() / 1000);
 const shortHash = (value: string) => hashSecret(value).slice(0, 32);
-/** Ties every grant to the current Director passcode: a new passcode ends them all. */
-const credentialVersion = (config: DirectorAuthConfiguration) => hashSecret(`mcp-oauth:${config.passcodeHash}`).slice(0, 32);
+
+/** The SHA-256 of Gemini's client secret, or null when Gemini access is off (unset or malformed). */
+function geminiSecretHash(): string | null {
+  const hash = process.env[GEMINI_SECRET_SETTING]?.trim().toLowerCase() ?? "";
+  if (!hash) return null;
+  if (/^[a-f0-9]{64}$/.test(hash)) return hash;
+  logInfo("mcp_jesse_hash_ignored", { reason: "format" });
+  return null;
+}
+
+/**
+ * Ties every grant to the current Director passcode: a new passcode ends them all. Gemini's are also tied to its client
+ * secret, so changing or removing that setting ends Gemini's access at once and nobody else's.
+ */
+function credentialVersion(config: DirectorAuthConfiguration, kind: OAuthClientKind): string {
+  const own = kind === "gemini" ? `:${geminiSecretHash() ?? "off"}` : "";
+  return hashSecret(`mcp-oauth:${config.passcodeHash}${own}`).slice(0, 32);
+}
 
 function mac(secret: string, text: string): Buffer {
   return createHmac("sha256", secret).update(text).digest();
@@ -144,13 +190,20 @@ function tokenKind(payload: TokenPayload): OAuthClientKind | null {
 export function verifyAccessToken(settings: OAuthSettings, token: string): OAuthClientProfile | null {
   const payload = verify<TokenPayload>(settings.secret, "access", token);
   if (!payload) return null;
-  if (payload.aud !== settings.resource || payload.scope !== OAUTH_SCOPE) return null;
-  if (payload.sub !== settings.config.reviewerId || payload.cv !== credentialVersion(settings.config)) return null;
   const kind = tokenKind(payload);
-  return kind && OAUTH_CLIENTS[kind];
+  if (!kind || (kind === "gemini" && !geminiSecretHash())) return null;
+  if (payload.aud !== settings.resource || payload.scope !== OAUTH_CLIENTS[kind].scope) return null;
+  if (payload.sub !== settings.config.reviewerId || payload.cv !== credentialVersion(settings.config, kind)) return null;
+  return OAUTH_CLIENTS[kind];
 }
 
-/** A redirect URI this server sends codes to: Claude's or ChatGPT's hosted callback, or a loopback `/callback` for Claude Code. */
+/** The client behind an id: Gemini's fixed one while its secret is configured, else a self-registered one. */
+function findClient(settings: OAuthSettings, clientId: string): ClientPayload | null {
+  if (clientId === GEMINI_CLIENT_ID) return geminiSecretHash() ? { r: [GEMINI_CALLBACK], n: "Gemini Enterprise", iat: 0, k: "" } : null;
+  return verify<ClientPayload>(settings.secret, "client", clientId);
+}
+
+/** A redirect URI a self-registered client may use: Claude's or ChatGPT's hosted callback, or a loopback `/callback` for Claude Code. */
 export function allowedRedirectUri(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 300) return null;
   if (value === HOSTED_CALLBACK || value === CHATGPT_CALLBACK || CHATGPT_CONNECTOR_CALLBACK.test(value)) return value;
@@ -173,6 +226,7 @@ export function allowedRedirectUri(value: unknown): string | null {
 
 /** Which app an allowed redirect URI belongs to. */
 function redirectKind(redirectUri: string): OAuthClientKind {
+  if (redirectUri === GEMINI_CALLBACK) return "gemini";
   return new URL(redirectUri).host === "chatgpt.com" ? "chatgpt" : "claude";
 }
 
@@ -419,16 +473,16 @@ function returnToClient(settings: OAuthSettings, redirectUri: string, params: Re
 }
 
 function consentPage(settings: OAuthSettings, pending: RequestPayload, requestToken: string, error: string | null, status = 200): Response {
-  const client = verify<ClientPayload>(settings.secret, "client", pending.c);
+  const client = findClient(settings, pending.c);
   const name = escapeHtml(client?.n ?? "Klien MCP");
   const app = OAUTH_CLIENTS[redirectKind(pending.r)];
   const destination = escapeHtml(new URL(pending.r).host);
   const body =
-    `<h1>Izinkan ${app.app} membaca MelindaOS?</h1>` +
+    `<h1>Izinkan ${app.app} ${app.writes === NO_WRITES ? "membaca" : "mengakses"} MelindaOS?</h1>` +
     (error ? `<p class="error">${escapeHtml(error)}</p>` : "") +
-    `<p><strong>${app.app}</strong> (terdaftar sebagai "${name}") meminta akses <strong>baca saja</strong> ke MCP MelindaOS RSIA Melinda:</p>` +
+    `<p><strong>${app.app}</strong> (terdaftar sebagai "${name}") meminta akses <strong>${app.writes === NO_WRITES ? "baca saja" : "baca dan usul perubahan"}</strong> ke MCP MelindaOS RSIA Melinda. Yang bisa dibaca:</p>` +
     `<ul>${app.reads.map((item) => `<li>${item}</li>`).join("")}</ul>` +
-    `<p>Akses ini tidak bisa mengubah data apa pun dan tidak membuka handover, roster atau insiden klinis.</p>` +
+    `<p>${app.writes}</p>` +
     `<p class="note">Setelah memilih, browser kembali ke <strong>${destination}</strong>. Akses bisa dicabut kapan saja dengan mengganti MELINDAOS_MCP_OAUTH_SECRET atau passcode Direktur.</p>` +
     `<p class="note">Halaman ini perlu sesi Direktur. Bila belum masuk, <a href="/director-login" target="_blank" rel="noopener">masuk di tab baru</a>, lalu kembali ke sini dan pilih Izinkan.</p>` +
     `<form method="post" action="${AUTHORIZE_PATH}"><input type="hidden" name="request" value="${escapeHtml(requestToken)}">` +
@@ -448,18 +502,21 @@ export async function authorizeGet(request: Request): Promise<Response> {
 
   // Until client and redirect URI check out, errors stay on this page: never send the browser to an unknown address.
   const clientId = query.get("client_id") ?? "";
-  const client = verify<ClientPayload>(settings.secret, "client", clientId);
+  const client = findClient(settings, clientId);
   if (!client) return errorPage("Klien OAuth tidak dikenal. Hapus lalu tambahkan lagi connector di aplikasi asal.", 400);
-  const redirectUri = allowedRedirectUri(query.get("redirect_uri"));
+  const confidential = clientId === GEMINI_CLIENT_ID;
+  const requested = query.get("redirect_uri");
+  const redirectUri = confidential && requested === GEMINI_CALLBACK ? requested : allowedRedirectUri(requested);
   if (!redirectUri || !redirectRegistered(client.r, redirectUri)) return errorPage("Alamat callback tidak terdaftar untuk klien ini.", 400);
 
   const state = query.get("state");
-  if (state !== null && state.length > 1024) return errorPage("Parameter state terlalu panjang.", 400);
+  if (state !== null && state.length > MAX_STATE_LENGTH) return errorPage("Parameter state terlalu panjang.", 400);
   const fail = (code: string, description: string) => returnToClient(settings, redirectUri, { error: code, error_description: description }, state);
 
   if (query.get("response_type") !== "code") return fail("unsupported_response_type", "Hanya response_type=code.");
   const challenge = query.get("code_challenge") ?? "";
-  if (query.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
+  const withoutPkce = confidential && !challenge && !query.get("code_challenge_method");
+  if (!withoutPkce && (query.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(challenge))) {
     return fail("invalid_request", "PKCE S256 wajib.");
   }
   const resource = query.get("resource");
@@ -514,7 +571,7 @@ export async function authorizePost(request: Request): Promise<Response> {
     r: pending.r,
     cc: pending.cc,
     sub: reviewerId,
-    cv: credentialVersion(settings.config),
+    cv: credentialVersion(settings.config, redirectKind(pending.r)),
     jti: randomBytes(16).toString("hex"),
     exp: now() + CODE_TTL,
   } satisfies CodePayload);
@@ -524,27 +581,38 @@ export async function authorizePost(request: Request): Promise<Response> {
 
 /* ------------------------------------------------------------------ token */
 
-function clientIdOf(request: Request, form: URLSearchParams): string {
-  const fromBody = form.get("client_id");
-  if (fromBody) return fromBody;
+/** The client id and secret, from the form body or HTTP Basic: Gemini's admin form offers both. */
+function clientCredentials(request: Request, form: URLSearchParams): { id: string; secret: string } {
+  const body = { id: form.get("client_id") ?? "", secret: form.get("client_secret") ?? "" };
+  if (body.id && body.secret) return body;
   const basic = request.headers.get("Authorization");
   if (basic?.startsWith("Basic ")) {
     try {
       const decoded = Buffer.from(basic.slice(6).trim(), "base64").toString("utf8");
-      return decodeURIComponent(decoded.split(":")[0] ?? "");
+      const separator = decoded.indexOf(":");
+      const id = decodeURIComponent(separator < 0 ? decoded : decoded.slice(0, separator));
+      const secret = separator < 0 ? "" : decodeURIComponent(decoded.slice(separator + 1));
+      // A body that names another client than the header is a mix-up, not a login.
+      return body.id && body.id !== id ? body : { id, secret };
     } catch {
-      return "";
+      return body;
     }
   }
-  return "";
+  return body;
+}
+
+function geminiSecretMatches(secret: string): boolean {
+  const expected = geminiSecretHash();
+  if (!expected || !secret) return false;
+  return timingSafeEqual(Buffer.from(hashSecret(secret)), Buffer.from(expected));
 }
 
 function issueTokens(settings: OAuthSettings, kind: OAuthClientKind, clientHash: string, subject: string): Response {
-  const base = { k: kind, c: clientHash, sub: subject, cv: credentialVersion(settings.config), aud: settings.resource, scope: OAUTH_SCOPE };
+  const base = { k: kind, c: clientHash, sub: subject, cv: credentialVersion(settings.config, kind), aud: settings.resource, scope: OAUTH_CLIENTS[kind].scope };
   const issued = now();
   const accessToken = sign(settings.secret, "access", { ...base, jti: randomBytes(16).toString("hex"), exp: issued + ACCESS_TTL } satisfies TokenPayload);
-  const refreshToken = sign(settings.secret, "refresh", { ...base, jti: randomBytes(16).toString("hex"), exp: issued + REFRESH_TTL } satisfies TokenPayload);
-  return oauthJson({ access_token: accessToken, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refreshToken, scope: OAUTH_SCOPE });
+  const refreshToken = sign(settings.secret, "refresh", { ...base, jti: randomBytes(16).toString("hex"), exp: issued + (kind === "gemini" ? CONFIDENTIAL_REFRESH_TTL : REFRESH_TTL) } satisfies TokenPayload);
+  return oauthJson({ access_token: accessToken, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refreshToken, scope: base.scope });
 }
 
 export async function tokenEndpoint(request: Request): Promise<Response> {
@@ -552,16 +620,23 @@ export async function tokenEndpoint(request: Request): Promise<Response> {
     const settings = requireSettings();
     await rateLimit(settings.config, `oauth-token:${clientAddress(request)}`, 60, 60);
     const form = await readForm(request);
-    const clientId = clientIdOf(request, form);
-    if (!verify<ClientPayload>(settings.secret, "client", clientId)) throw new OAuthError(401, "invalid_client", "Klien OAuth tidak dikenal.");
+    const { id: clientId, secret } = clientCredentials(request, form);
+    const confidential = clientId === GEMINI_CLIENT_ID;
+    if (confidential && !geminiSecretMatches(secret)) {
+      logInfo("mcp_jesse_secret_rejected", secret ? { fingerprint: hashSecret(secret).slice(0, 8) } : { reason: "missing" });
+      throw new OAuthError(401, "invalid_client", "Client secret tidak cocok.");
+    }
+    if (!findClient(settings, clientId)) throw new OAuthError(401, "invalid_client", "Klien OAuth tidak dikenal.");
     const clientHash = shortHash(clientId);
     const grant = form.get("grant_type");
 
     if (grant === "authorization_code") {
       const code = verify<CodePayload>(settings.secret, "code", form.get("code"));
       if (!code || code.c !== clientHash || code.r !== form.get("redirect_uri")) throw new OAuthError(400, "invalid_grant", "Kode otorisasi tidak valid.");
-      if (!pkceMatches(form.get("code_verifier"), code.cc)) throw new OAuthError(400, "invalid_grant", "code_verifier tidak cocok.");
-      if (code.sub !== settings.config.reviewerId || code.cv !== credentialVersion(settings.config)) throw new OAuthError(400, "invalid_grant", "Persetujuan sudah tidak berlaku.");
+      // An empty challenge exists only for the confidential client; a verifier it then sends was never bound to this code.
+      const proven = confidential && !code.cc ? !form.get("code_verifier") : pkceMatches(form.get("code_verifier"), code.cc);
+      if (!proven) throw new OAuthError(400, "invalid_grant", "code_verifier tidak cocok.");
+      if (code.sub !== settings.config.reviewerId || code.cv !== credentialVersion(settings.config, redirectKind(code.r))) throw new OAuthError(400, "invalid_grant", "Persetujuan sudah tidak berlaku.");
       if (!(await spendOnce(settings, `oauth-code:${code.jti}`, CODE_TTL * 2))) throw new OAuthError(400, "invalid_grant", "Kode otorisasi sudah dipakai.");
       logInfo("mcp_oauth_token", { grant: "authorization_code", client: clientHash.slice(0, 8) });
       return issueTokens(settings, redirectKind(code.r), clientHash, code.sub);
@@ -571,8 +646,8 @@ export async function tokenEndpoint(request: Request): Promise<Response> {
       const refresh = verify<TokenPayload>(settings.secret, "refresh", form.get("refresh_token"));
       const kind = refresh && tokenKind(refresh);
       if (!refresh || !kind || refresh.c !== clientHash || refresh.aud !== settings.resource) throw new OAuthError(400, "invalid_grant", "Refresh token tidak valid.");
-      if (refresh.sub !== settings.config.reviewerId || refresh.cv !== credentialVersion(settings.config)) throw new OAuthError(400, "invalid_grant", "Persetujuan sudah tidak berlaku.");
-      if (!(await spendOnce(settings, `oauth-refresh:${refresh.jti}`, REFRESH_TTL))) throw new OAuthError(400, "invalid_grant", "Refresh token sudah dipakai.");
+      if (refresh.sub !== settings.config.reviewerId || refresh.cv !== credentialVersion(settings.config, kind)) throw new OAuthError(400, "invalid_grant", "Persetujuan sudah tidak berlaku.");
+      if (!confidential && !(await spendOnce(settings, `oauth-refresh:${refresh.jti}`, REFRESH_TTL))) throw new OAuthError(400, "invalid_grant", "Refresh token sudah dipakai.");
       logInfo("mcp_oauth_token", { grant: "refresh_token", client: clientHash.slice(0, 8) });
       return issueTokens(settings, kind, clientHash, refresh.sub);
     }
