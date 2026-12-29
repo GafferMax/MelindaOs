@@ -1,6 +1,6 @@
 # Menyambungkan Atlas (ChatGPT) ke MCP MelindaOS
 
-Atlas masuk lewat OAuth, bukan token. ChatGPT tidak bisa mengirim token Bearer statis untuk MCP kustom, jadi pola Grokbot dan Activepieces tidak berlaku. Tidak ada setting baru di Vercel: Atlas memakai `MELINDAOS_MCP_OAUTH_SECRET` yang sama dengan connector Claude.
+Atlas masuk lewat OAuth, bukan token. ChatGPT tidak bisa mengirim token Bearer statis untuk MCP kustom, jadi pola Grokbot tidak berlaku. Tidak ada setting baru di Vercel: Atlas memakai `MELINDAOS_MCP_OAUTH_SECRET` yang sama dengan connector Claude.
 
 ## Cakupan
 
