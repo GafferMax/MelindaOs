@@ -980,11 +980,13 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: McpAuth
       const [allDocs, retriever] = await Promise.all([loadKnowledgeDocuments(), sharedRetriever()]);
       const docs = visibleDocuments(allDocs, ctx);
       const docHits = searchDocuments(docs, query, limit);
-      // The chunk index holds every document, so a token asks for more hits and drops chunks of hidden documents.
+      // The chunk index holds every document, so a token asks for more hits and drops chunks of hidden documents. A profile
+      // limited to a few files takes every hit first: its own chunks often rank below those of the hidden documents.
+      const pool = agentProfile(ctx.agentId)?.knowledgePaths ? Number.MAX_SAFE_INTEGER : Math.min(200, limit * 4);
       const visiblePaths = new Set(docs.map((doc) => doc.path));
       const chunkHits = docs.length === allDocs.length
         ? retriever.search(query, limit)
-        : retriever.search(query, Math.min(200, limit * 4)).filter(({ chunk }) => visiblePaths.has(chunk.path)).slice(0, limit);
+        : retriever.search(query, pool).filter(({ chunk }) => visiblePaths.has(chunk.path)).slice(0, limit);
       return {
         query,
         documents: docHits,
