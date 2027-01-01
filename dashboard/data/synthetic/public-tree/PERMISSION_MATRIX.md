@@ -13,7 +13,7 @@ The claude.ai and ChatGPT custom connectors sign in with OAuth. The app's callba
 | `company-docs` | overview, knowledge | `usulkan_edit_dokumen` | no | no |
 | `alice` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
 | `grokbot` | admin reads (including `baca_jadwal`), knowledge | `ubah_status_tugas`, `buat_arahan` | no | no |
-| `melinda` (public customer service agent) | knowledge, only the 15 files in `PUBLIC_KNOWLEDGE_FILES`; no overview | none | no | no |
+| `melinda` (public customer service agent) | knowledge, only the 19 files in `PUBLIC_KNOWLEDGE_FILES`; no overview | none | no | no |
 | `atlas` (ChatGPT, OAuth only, no static token) | overview, knowledge, schedule, structural schedule, task vault, tasks, morning brief, warta, Medify | none | no | section view (all aggregate sections) |
 | `jesse` (Gemini, OAuth client with a secret, no static token) | every non-clinical read, including Medify | `simpan_jadwal`, `ubah_status_tugas`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
 | `director-legacy` | every non-clinical tool | all of those writes, after approval | no | legacy unsectioned view |

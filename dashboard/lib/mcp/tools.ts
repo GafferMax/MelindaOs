@@ -17,7 +17,7 @@ import { parseNewsEdition } from "../news/news-edition-contract";
 import { readNewsEdition } from "../news/news-edition-store";
 import { findPatientIdentifiers, identifierLabels } from "../phi-guard";
 import type { KnowledgeDocument } from "../contracts";
-import { getDashboardData, loadKnowledgeChunks, loadKnowledgeDocuments, searchDocuments } from "../repository";
+import { expandSearchQuery, getDashboardData, loadKnowledgeChunks, loadKnowledgeDocuments, searchDocuments, searchQueryGroups } from "../repository";
 import { parseScheduleSubmission } from "../tasks/contract";
 import { forRules, isFinal, isOverdue, reminderState } from "../tasks/rules";
 import { board, listSchedule, replaceSchedule, vaultLedger, type BoardInstruction } from "../tasks/store";
@@ -947,8 +947,9 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: McpAuth
         docs = docs.filter((d) => d.department.toLowerCase().includes(dept));
       }
       if (typeof args.q === "string" && args.q.trim()) {
-        const q = args.q.trim().toLowerCase();
-        docs = docs.filter((d) => d.title.toLowerCase().includes(q) || d.docId.toLowerCase().includes(q) || d.path.toLowerCase().includes(q));
+        // Reuse ranked search so a keyword in the body, tags, or an alias such as alamat/address is enough.
+        const matched = new Set(searchDocuments(docs, args.q, docs.length).map((doc) => doc.path));
+        docs = docs.filter((doc) => matched.has(doc.path));
       }
       const offset = typeof args.offset === "number" && Number.isFinite(args.offset) ? Math.max(0, Math.floor(args.offset)) : 0;
       const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? Math.min(200, Math.max(1, Math.floor(args.limit))) : 50;
@@ -982,11 +983,15 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: McpAuth
       const docHits = searchDocuments(docs, query, limit);
       // The chunk index holds every document, so a token asks for more hits and drops chunks of hidden documents. A profile
       // limited to a few files takes every hit first: its own chunks often rank below those of the hidden documents.
-      const pool = agentProfile(ctx.agentId)?.knowledgePaths ? Number.MAX_SAFE_INTEGER : Math.min(200, limit * 4);
+      const pool = agentProfile(ctx.agentId)?.knowledgePaths ? Number.MAX_SAFE_INTEGER : Math.min(200, Math.max(limit * 4, limit));
       const visiblePaths = new Set(docs.map((doc) => doc.path));
-      const chunkHits = docs.length === allDocs.length
-        ? retriever.search(query, limit)
-        : retriever.search(query, pool).filter(({ chunk }) => visiblePaths.has(chunk.path)).slice(0, limit);
+      const chunkQuery = expandSearchQuery(query) || query;
+      const queryGroups = searchQueryGroups(query);
+      const chunkText = (chunk: { title: string; headingPath: string[]; text: string }) => `${chunk.title} ${chunk.headingPath.join(" ")} ${chunk.text}`.toLowerCase();
+      const chunkHits = retriever.search(chunkQuery, pool)
+        .filter(({ chunk }) => visiblePaths.has(chunk.path))
+        .filter(({ chunk }) => queryGroups.length === 0 || queryGroups.some((group) => group.some((alias) => chunkText(chunk).includes(alias))))
+        .slice(0, limit);
       return {
         query,
         documents: docHits,

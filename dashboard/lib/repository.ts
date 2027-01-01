@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import MiniSearch, { type Options } from "minisearch";
+import { STOPWORDS_ID } from "./ask/stopwords-id.ts";
 import type {
   AiFill,
   DashboardData,
@@ -349,6 +350,36 @@ const tokenizeQuery = MiniSearch.getDefault("tokenize") as (text: string) => str
 /** One index per loaded document list. The list is cached by its loader, so the index is rebuilt only when the list is reloaded. */
 const searchIndexes = new WeakMap<KnowledgeDocument[], MiniSearch<KnowledgeDocument>>();
 
+/**
+ * Public-facing Indonesian queries and the English labels used in website extracts.
+ * Each group is one query word plus its aliases; a document matches the group when any member appears.
+ */
+const QUERY_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  alamat: ["address"],
+  address: ["alamat"],
+  jadwal: ["schedule", "schedules"],
+  schedule: ["jadwal"],
+  schedules: ["jadwal"],
+  dokter: ["doctor", "doctors"],
+  doctor: ["dokter"],
+  doctors: ["dokter"],
+};
+
+/** Query words with stop words removed, each expanded to the word and its aliases. */
+export function searchQueryGroups(query: string): string[][] {
+  const words = [...new Set(query.toLowerCase().trim().split(/\s+/).filter(Boolean))]
+    .filter((word) => !STOPWORDS_ID.has(word))
+    .slice(0, 6);
+  return words.map((word) => [word, ...(QUERY_ALIASES[word] ?? [])]);
+}
+
+/** The original query plus alias tokens, for MiniSearch callers that take a single string. */
+export function expandSearchQuery(query: string): string {
+  return searchQueryGroups(query).flat().join(" ");
+}
+
+const groupInText = (text: string, group: readonly string[]) => group.some((alias) => text.includes(alias));
+
 function searchIndexFor(documents: KnowledgeDocument[]): MiniSearch<KnowledgeDocument> {
   let index = searchIndexes.get(documents);
   if (!index) {
@@ -367,17 +398,18 @@ function searchIndexFor(documents: KnowledgeDocument[]): MiniSearch<KnowledgeDoc
  * Within a tier the ranking score decides. A near-miss is never labelled `full`.
  */
 export function searchDocuments(documents: KnowledgeDocument[], query: string, limit = 18): SearchResult[] {
-  const words = [...new Set(query.toLowerCase().trim().split(/\s+/).filter(Boolean))].slice(0, 6);
-  const terms = [...new Set(words.flatMap((word) => tokenizeQuery(word)).filter(Boolean))];
+  const groups = searchQueryGroups(query);
+  const aliases = groups.flat();
+  const terms = [...new Set(aliases.flatMap((word) => tokenizeQuery(word)).filter(Boolean))];
   if (!terms.length) return [];
   const hits = new Map(searchIndexFor(documents).search(terms.join(" ")).map((hit) => [hit.id as string, hit]));
   const ranked: { document: KnowledgeDocument; anchors: string[]; score: number; tier: number }[] = [];
   for (const document of documents) {
     const hit = hits.get(document.path);
-    const contains = words.every((word) => document.searchableText.includes(word));
+    const contains = groups.every((group) => groupInText(document.searchableText, group));
     if (!hit && !contains) continue;
-    const everyTerm = !!hit && terms.every((term) => hit.terms.some((word) => exactOnly(term) ? word === term : word.startsWith(term)));
-    ranked.push({ document, anchors: [...words, ...terms, ...(hit?.terms ?? [])], score: hit?.score ?? 0, tier: everyTerm && contains ? 0 : contains ? 1 : 2 });
+    const everyTerm = !!hit && groups.every((group) => group.some((alias) => tokenizeQuery(alias).every((term) => hit.terms.some((word) => exactOnly(term) ? word === term : word.startsWith(term)))));
+    ranked.push({ document, anchors: [...aliases, ...terms, ...(hit?.terms ?? [])], score: hit?.score ?? 0, tier: everyTerm && contains ? 0 : contains ? 1 : 2 });
   }
   return ranked
     .sort((left, right) => left.tier - right.tier || right.score - left.score)
