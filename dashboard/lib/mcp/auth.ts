@@ -89,17 +89,25 @@ function botTokenHashes(): BotHash[] {
 }
 
 /**
- * Grokbot's hash has its own setting: MELINDAOS_MCP_AGENT_TOKENS is write-only in Vercel, so adding one agent there means
- * re-entering every other agent's hash. A bad or reused value here is skipped and logged, which locks out Grokbot alone.
+ * Agents whose hash has its own setting: MELINDAOS_MCP_AGENT_TOKENS is write-only in Vercel, so adding one agent there
+ * means re-entering every other agent's hash. A bad or reused value here is skipped and logged, which locks out that
+ * agent alone.
  */
-function addGrokbotHash(hashes: Map<string, ExternalAgentId>, taken: readonly (string | null)[]): void {
-  const hash = process.env.MELINDAOS_MCP_GROKBOT_TOKEN_HASH?.trim().toLowerCase() ?? "";
-  if (!hash) return;
-  if (!SHA256_HEX.test(hash) || hashes.has(hash) || taken.includes(hash)) {
-    logInfo("mcp_grokbot_hash_ignored", { reason: SHA256_HEX.test(hash) ? "reused" : "format" });
-    return;
+const OWN_HASH_SETTINGS = [
+  ["grokbot", "MELINDAOS_MCP_GROKBOT_TOKEN_HASH"],
+  ["melinda", "MELINDAOS_MCP_MELINDA_TOKEN_HASH"],
+] as const satisfies readonly (readonly [ExternalAgentId, string])[];
+
+function addOwnHashes(hashes: Map<string, ExternalAgentId>, taken: readonly (string | null)[]): void {
+  for (const [agentId, setting] of OWN_HASH_SETTINGS) {
+    const hash = process.env[setting]?.trim().toLowerCase() ?? "";
+    if (!hash) continue;
+    if (!SHA256_HEX.test(hash) || hashes.has(hash) || taken.includes(hash)) {
+      logInfo(`mcp_${agentId}_hash_ignored`, { reason: SHA256_HEX.test(hash) ? "reused" : "format" });
+      continue;
+    }
+    hashes.set(hash, agentId);
   }
-  hashes.set(hash, "grokbot");
 }
 
 /** Agent token hashes, or a 503 when any map is broken or two credentials share a token: no partial map is used. */
@@ -108,7 +116,7 @@ function agentTokenHashes(legacyHash: string | null, bots: BotHash[]) {
     const hashes = parseAgentTokenHashes(process.env.MELINDAOS_MCP_AGENT_TOKENS);
     if (legacyHash && hashes.has(legacyHash)) throw new McpAgentConfigError("Token agent sama dengan token bersama lama.");
     if (bots.some((bot) => hashes.has(bot.hash) || bot.hash === legacyHash)) throw new McpAgentConfigError("Token bot sama dengan token lain.");
-    addGrokbotHash(hashes, [legacyHash, ...bots.map((bot) => bot.hash)]);
+    addOwnHashes(hashes, [legacyHash, ...bots.map((bot) => bot.hash)]);
     return hashes;
   } catch (error) {
     if (!(error instanceof McpAgentConfigError)) throw error;

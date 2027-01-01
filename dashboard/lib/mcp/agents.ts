@@ -65,7 +65,7 @@ export const MEDIFY_SECTIONS = [
 export type MedifySection = (typeof MEDIFY_SECTIONS)[number];
 
 /** Agents with their own token. */
-export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "grokbot"] as const;
+export const EXTERNAL_AGENT_IDS = ["katt", "claude-duet", "company-docs", "alice", "grokbot", "melinda"] as const;
 export type ExternalAgentId = (typeof EXTERNAL_AGENT_IDS)[number];
 
 /**
@@ -84,13 +84,36 @@ export type McpAgentProfile = {
   readonly tools: ReadonlySet<McpToolName>;
   /** Null keeps the pre-section Medify view. An empty list means `baca_medify` is not in the profile. */
   readonly medifySections: readonly MedifySection[] | null;
-  /** Null means no extra path limit (L5 is still hidden from every token). No current profile sets one. */
+  /** Null means no extra path limit (L5 is still hidden from every token). Only `melinda` sets one. */
   readonly knowledgePaths: readonly string[] | null;
 };
 
 const ADMIN_READ: McpToolName[] = ["agent_overview", "baca_jadwal", "baca_jadwal_struktural", "baca_task_vault", "baca_tugas", "baca_morning_brief", "baca_warta"];
 const KNOWLEDGE_READ: McpToolName[] = ["daftar_dokumen", "cari_dokumen", "baca_dokumen"];
 const ALL_TOOLS = [...MCP_CANONICAL_TOOLS];
+
+/**
+ * The only documents the public customer service agent reads, each one read in full on 2027-01-01. Whole files, not
+ * folders: a file added to one of these folders later stays hidden until it is listed here. Left out on purpose: tariffs,
+ * doctor schedules (they cover two doctors only), drafts, and internal procedures.
+ */
+export const PUBLIC_KNOWLEDGE_FILES = [
+  "/knowledge/01_hospital/reference/kb-operasional-katalog-layanan-dan-fasilitas-rsia-melinda-2026.md",
+  "/knowledge/02_patient_access/kb-operasional-discharge-planning-and-home-care-sop.md",
+  "/knowledge/02_patient_access/kb-operasional-informed-consent-clinical-matrix.md",
+  "/knowledge/03_insurance/admedika/kb-finansial-tpa-admedika.md",
+  "/knowledge/03_insurance/owlexa/kb-finansial-tpa-owlexa.md",
+  "/knowledge/03_insurance/coordination_of_benefits/kb-finansial-cob-and-self-pay.md",
+  "/knowledge/03_insurance/eligibility/kb-finansial-eligibility-decision-tree.md",
+  "/knowledge/03_insurance/guarantee/kb-finansial-guarantee-workflow.md",
+  "/knowledge/03_insurance/handoff/kb-finansial-insurance-handoff.md",
+  "/knowledge/03_insurance/overview/kb-finansial-insurance-terms.md",
+  "/knowledge/04_bpjs/referral_and_emergency/kb-klinis-prb-program-rujuk-balik.md",
+  "/knowledge/05_referral/bpjs/kb-operasional-bpjs-referral-playbook.md",
+  "/knowledge/05_referral/patient_routing/kb-operasional-patient-routing-decision-tree.md",
+  "/knowledge/05_referral/private_insurance/kb-operasional-private-insurance-self-pay-playbook.md",
+  "/knowledge/05_referral/scenarios/kb-operasional-scenario-library-scenarios.md",
+] as const;
 
 /** Every aggregate section, still counts and totals only. */
 const EXEC_MEDIFY: readonly MedifySection[] = [...MEDIFY_SECTIONS];
@@ -120,6 +143,9 @@ const PROFILES: Readonly<Record<McpAgentId, McpAgentProfile>> = {
   // Grokbot (xAI): non-clinical reads and two proposals, a task status and a new directive. No Medify and no publishing,
   // schedule or document write: the Director chose this scope on 2026-12-27.
   grokbot: profile("grokbot", "Grokbot (baca, usulkan status tugas dan arahan)", [...ADMIN_READ, ...KNOWLEDGE_READ, "ubah_status_tugas", "buat_arahan"], { medifySections: [] }),
+  // Melinda: the customer service agent patients and the public talk to (an ElevenLabs agent). Knowledge reads only, and
+  // only PUBLIC_KNOWLEDGE_FILES. No agent_overview: it reports on the whole knowledge base.
+  melinda: profile("melinda", "Melinda (layanan pelanggan, dokumen publik saja)", KNOWLEDGE_READ, { medifySections: [], knowledgePaths: PUBLIC_KNOWLEDGE_FILES }),
   // Atlas (ChatGPT): every non-clinical read and no write, not even a proposal. ChatGPT cannot send a static token, so this
   // id is not in EXTERNAL_AGENT_IDS; only an OAuth grant with a ChatGPT callback runs as it (lib/mcp/oauth.ts). Listed by
   // name, so a tool added later is not granted on its own.

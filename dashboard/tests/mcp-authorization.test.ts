@@ -207,25 +207,32 @@ describe("/api/mcp with agent tokens", () => {
     }
   });
 
-  it("accepts Grokbot's token from its own setting, next to the agent map", async () => {
+  it.each([["grokbot", "MELINDAOS_MCP_GROKBOT_TOKEN_HASH", 12], ["melinda", "MELINDAOS_MCP_MELINDA_TOKEN_HASH", 3]] as const)("accepts %s's token from its own setting, next to the agent map", async (agentId, setting, tools) => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
-    const own = "synthetic-grokbot-own-token";
-    vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", ` ${hashSecret(own).toUpperCase()} `);
-    expect(await authenticateMcp(rpc("ping", {}, own))).toMatchObject({ agentId: "grokbot", mode: "agent_token", credential: "grokbot" });
+    const own = "synthetic-own-token";
+    vi.stubEnv(setting, ` ${hashSecret(own).toUpperCase()} `);
+    expect(await authenticateMcp(rpc("ping", {}, own))).toMatchObject({ agentId, mode: "agent_token", credential: agentId });
     expect((await authenticateMcp(rpc("ping", {}, TOKENS.alice))).agentId).toBe("alice");
     // With no other credential configured, the setting still counts as configured.
     vi.stubEnv("MELINDAOS_MCP_AGENT_TOKENS", "");
-    expect(await listTools(own)).toHaveLength(12);
+    expect(await listTools(own)).toHaveLength(tools);
   });
 
-  it("skips a malformed or reused Grokbot hash without touching any other agent", async () => {
+  it.each(["MELINDAOS_MCP_GROKBOT_TOKEN_HASH", "MELINDAOS_MCP_MELINDA_TOKEN_HASH"])("skips a malformed or reused %s without touching any other agent", async (setting) => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     for (const value of ["synthetic-raw-token-pasted-by-mistake", hashSecret(TOKENS.alice), hashSecret(LEGACY)]) {
-      vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", value);
+      vi.stubEnv(setting, value);
       await expect(authenticateMcp(rpc("ping", {}, "synthetic-raw-token-pasted-by-mistake"))).rejects.toMatchObject({ status: 401 });
       expect((await authenticateMcp(rpc("ping", {}, TOKENS.alice))).agentId).toBe("alice");
       expect((await authenticateMcp(rpc("ping", {}, LEGACY))).agentId).toBe("director-legacy");
     }
+  });
+
+  it("keeps Grokbot on a hash that Melinda's setting repeats", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    vi.stubEnv("MELINDAOS_MCP_GROKBOT_TOKEN_HASH", hashSecret("synthetic-own-token"));
+    vi.stubEnv("MELINDAOS_MCP_MELINDA_TOKEN_HASH", hashSecret("synthetic-own-token"));
+    expect((await authenticateMcp(rpc("ping", {}, "synthetic-own-token"))).agentId).toBe("grokbot");
   });
 
   it("refuses a token for a removed id and fails closed when one is left in the map", async () => {

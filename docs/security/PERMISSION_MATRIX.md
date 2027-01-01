@@ -13,6 +13,7 @@ The claude.ai and ChatGPT custom connectors sign in with OAuth. The app's callba
 | `company-docs` | overview, knowledge | `usulkan_edit_dokumen` | no | no |
 | `alice` | admin reads (including `baca_jadwal`), knowledge, Medify | `ubah_status_tugas`, `simpan_jadwal`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
 | `grokbot` | admin reads (including `baca_jadwal`), knowledge | `ubah_status_tugas`, `buat_arahan` | no | no |
+| `melinda` (public customer service agent) | knowledge, only the 15 files in `PUBLIC_KNOWLEDGE_FILES`; no overview | none | no | no |
 | `atlas` (ChatGPT, OAuth only, no static token) | overview, knowledge, schedule, structural schedule, task vault, tasks, morning brief, warta, Medify | none | no | section view (all aggregate sections) |
 | `jesse` (Gemini, OAuth client with a secret, no static token) | every non-clinical read, including Medify | `simpan_jadwal`, `ubah_status_tugas`, `buat_arahan`, `terbitkan_morning_brief`, `terbitkan_warta`, `sinkronkan_halaman`, `usulkan_edit_dokumen` | no | section view (all aggregate sections) |
 | `director-legacy` | every non-clinical tool | all of those writes, after approval | no | legacy unsectioned view |
@@ -24,6 +25,7 @@ The claude.ai and ChatGPT custom connectors sign in with OAuth. The app's callba
 
 ## Rules
 
+- `melinda` answers patients and the public, so treat everything it can read as published. A file is added to `PUBLIC_KNOWLEDGE_FILES` only after the Director agrees that it is public. Every other document answers as if it did not exist. See [`docs/guides/melinda-customer-service.md`](../guides/melinda-customer-service.md).
 - No clinical tools for any token: `baca_handover`, `baca_roster`, `baca_insiden` return patient names and record numbers and stay Director-only.
 - A token never writes directly. A write tool call queues a Director approval and runs once after it is approved.
 - Knowledge tools hide `L5_CLINICAL_ONLY` documents from every token.
@@ -40,7 +42,7 @@ Hashes only on the server, as JSON under the agent id in `MELINDAOS_MCP_AGENT_TO
 node dashboard/scripts/mcp-agent-token.mjs katt --out <file outside the repository>
 ```
 
-With `--out` the raw token is written to that file and only the SHA-256 hex is printed; without it the raw token is printed once. Put the raw token only in the agent platform. Do not commit it, and do not paste it into chat or a prompt. A hash reused across agents refuses every token. Grokbot may instead use its own setting, `MELINDAOS_MCP_GROKBOT_TOKEN_HASH`; a bad value there locks out Grokbot only.
+With `--out` the raw token is written to that file and only the SHA-256 hex is printed; without it the raw token is printed once. Put the raw token only in the agent platform. Do not commit it, and do not paste it into chat or a prompt. A hash reused across agents refuses every token. Grokbot may instead use its own setting, `MELINDAOS_MCP_GROKBOT_TOKEN_HASH`; a bad value there locks out Grokbot only. Melinda has `MELINDAOS_MCP_MELINDA_TOKEN_HASH` under the same rule.
 
 `MELINDAOS_MCP_TOKEN_HASHES` maps legacy names to `director-legacy`. A missing, unknown or empty bearer is 401.
 
