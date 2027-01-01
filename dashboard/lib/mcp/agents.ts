@@ -93,12 +93,17 @@ const KNOWLEDGE_READ: McpToolName[] = ["daftar_dokumen", "cari_dokumen", "baca_d
 const ALL_TOOLS = [...MCP_CANONICAL_TOOLS];
 
 /**
- * The only documents the public customer service agent reads, each one read in full on 2027-01-01. Whole files, not
- * folders: a file added to one of these folders later stays hidden until it is listed here. Left out on purpose: tariffs,
- * doctor schedules (they cover two doctors only), drafts, and internal procedures.
+ * The only documents the public customer-service identity reads. Whole files, not folders: a file added to one of these
+ * folders later stays hidden until it is listed here. Left out on purpose: tariffs, drafts, and internal procedures.
+ * The website knowledge base and the three polyclinic schedule files were read in full on 2027-01-01; they carry public
+ * address, contact, and published doctor hours, and no patient identifiers.
  */
 export const PUBLIC_KNOWLEDGE_FILES = [
   "/knowledge/01_hospital/reference/kb-operasional-katalog-layanan-dan-fasilitas-rsia-melinda-2026.md",
+  "/knowledge/01_hospital/reference/kb-operasional-website-knowledge-base-2026-07-10.md",
+  "/knowledge/01_hospital/schedules/kb-operasional-jadwal-poliklinik-rsia-melinda-kediri-user-update.md",
+  "/knowledge/01_hospital/schedules/kb-operasional-jadwal-reference-ringkas.md",
+  "/knowledge/01_hospital/schedules/kb-operasional-sumber-jadwal-dan-prioritas.md",
   "/knowledge/02_patient_access/kb-operasional-discharge-planning-and-home-care-sop.md",
   "/knowledge/02_patient_access/kb-operasional-informed-consent-clinical-matrix.md",
   "/knowledge/03_insurance/admedika/kb-finansial-tpa-admedika.md",

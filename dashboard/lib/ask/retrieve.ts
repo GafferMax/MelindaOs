@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import MiniSearch, { type AsPlainObject, type Options } from "minisearch";
 import type { KnowledgeChunk } from "@/lib/contracts";
+import { expandSearchQuery } from "../repository.ts";
 import { STOPWORDS_ID } from "./stopwords-id.ts";
 
 /** Noise floor for a hit's BM25 score. */
@@ -50,11 +51,12 @@ function retrieverFor(chunks: KnowledgeChunk[], index: MiniSearch<KnowledgeChunk
   const byId = new Map(chunks.map((chunk) => [chunk.id, chunk]));
   return {
     search(question, limit = 8) {
-      const terms = [...new Set(tokenize(question).map(processTerm).filter((term): term is string => !!term))];
+      const expanded = expandSearchQuery(question) || question;
+      const terms = [...new Set(tokenize(expanded).map(processTerm).filter((term): term is string => !!term))];
       if (!terms.length) return [];
       const perDocument = new Map<string, number>();
       const hits: RetrievedChunk[] = [];
-      for (const hit of index.search(question)) {
+      for (const hit of index.search(expanded)) {
         const chunk = byId.get(hit.id as string);
         const taken = chunk ? perDocument.get(chunk.path) ?? 0 : MAX_PER_DOCUMENT;
         if (!chunk || taken >= MAX_PER_DOCUMENT) continue;

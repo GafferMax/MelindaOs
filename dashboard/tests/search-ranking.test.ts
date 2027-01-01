@@ -104,4 +104,20 @@ describe("what counts as a full match", () => {
     expect(searchDocuments([regulation], "HK.01.07/MENKES/1128/2022 kebidanan")).toMatchObject([{ path: regulation.path, match: "partial" }]);
     expect(searchDocuments([regulation], "HK.01.07/MENKES/1128/2022 standar")).toMatchObject([{ path: regulation.path, match: "full" }]);
   });
+
+  it("finds an English address label from the Indonesian query alamat, and ignores outpatient-only text", () => {
+    const website = doc({ path: "01_HOSPITAL/kb-website.md", title: "Website Knowledge Base", body: "Contact Address Balowerti II No. 59 Kota Kediri." });
+    const outpatient = doc({ path: "01_HOSPITAL/kb-katalog.md", title: "Katalog layanan", body: "Poliklinik rawat jalan dan konsultasi." });
+    const results = searchDocuments([outpatient, website], "alamat");
+    expect(results.map((result) => result.path)).toEqual([website.path]);
+    expect(results[0]?.snippet).toMatch(/address|balowerti/);
+    expect(searchDocuments([outpatient, website], "apa alamat rumah sakit").map((result) => result.path)).toEqual([website.path]);
+  });
+
+  it("finds a published doctor schedule from jadwal or a doctor name", () => {
+    const schedule = doc({ path: "01_HOSPITAL/schedules/kb-jadwal.md", title: "Jadwal Poliklinik", body: "dr. Contoh Sp.OG Senin 18.30 WIB." });
+    const other = doc({ path: "01_HOSPITAL/kb-katalog.md", title: "Katalog layanan", body: "Poliklinik rawat jalan." });
+    expect(searchDocuments([other, schedule], "jadwal dokter")[0]?.path).toBe(schedule.path);
+    expect(searchDocuments([other, schedule], "Contoh")[0]?.path).toBe(schedule.path);
+  });
 });

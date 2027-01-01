@@ -5,17 +5,17 @@ Melinda adalah agent yang menjawab pasien dan masyarakat, berjalan sebagai agen 
 ## Cakupan
 
 - Tiga tool baca: `daftar_dokumen`, `cari_dokumen`, `baca_dokumen`.
-- Hanya 15 dokumen pada `PUBLIC_KNOWLEDGE_FILES` di `dashboard/lib/mcp/agents.ts`. Dokumen lain dijawab seolah tidak ada.
+- Hanya 19 dokumen pada `PUBLIC_KNOWLEDGE_FILES` di `dashboard/lib/mcp/agents.ts`. Dokumen lain dijawab seolah tidak ada.
 - Tidak ada data pasien, tugas, jadwal direksi, Medify, tarif, kepegawaian, maupun tool tulis.
 - Daftar berisi nama berkas, bukan folder, sehingga dokumen baru tidak ikut terbuka sendiri.
 
 ## Dokumen yang sengaja tidak dibuka
 
+Yang dibuka untuk pertanyaan publik: tiga berkas jadwal di `01_HOSPITAL/schedules`, dan `website-knowledge-base-2026-07-10` (alamat serta kontak yang sudah terbit). Jadwal pada berkas itu bukan jadwal live; sampaikan agar dikonfirmasi ke petugas.
+
 | Dokumen | Alasan |
 |---|---|
-| Tiga berkas jadwal poliklinik | Hanya memuat dua dokter, sedangkan situs memuat sebelas. |
 | `approved-static` | Berstatus draf, dan email serta kode posnya berbeda dari situs. |
-| `website-knowledge-base-2026-07-10` | Jadwal dan promo lama, dan dokumennya sendiri melarang dipakai menjawab pasien. |
 | `pedoman-hpk` | Memuat prosedur keamanan internal. Jam besuk ada di sini, jadi perlu dipindah ke sumber publik. |
 | `fktp-referral-pathways-and-emergency` | Menjanjikan klaim BPJS "dijamin 100%" dan memuat ambang klinis. |
 | `janji-layanan-jkn-dan-wta`, `hfis-dan-bridging`, `format-surat-kontrol`, `sisrute`, `fktp-partnership` | Prosedur internal atau draf. |
@@ -38,7 +38,8 @@ Hash yang salah atau kembar dicatat sebagai `mcp_melinda_hash_ignored` dan hanya
 ## Batas
 
 - Semua percakapan memakai satu token, jadi berbagi batas 60 permintaan per menit, termasuk permintaan pembuka sambungan.
-- Jadwal dokter, alamat, dan jam besuk tidak tersedia lewat MCP ini. Isi di Knowledge Base agen ElevenLabs dari sumber yang sudah disetujui.
+- Jam besuk tidak tersedia lewat MCP ini. Isi di Knowledge Base agen ElevenLabs dari sumber yang sudah disetujui.
+- Alamat dan jadwal dokter yang sudah terbit dibaca dari Website Knowledge Base dan berkas `01_HOSPITAL/schedules`. Jadwal itu referensi, bukan slot live.
 - Janji temu, cek kepesertaan, dan keluhan belum tersedia karena sistem di belakangnya belum ada.
 
 Sumber ElevenLabs: [Model Context Protocol](https://elevenlabs.io/docs/eleven-agents/customization/tools/mcp), dibaca 2027-01-01.
